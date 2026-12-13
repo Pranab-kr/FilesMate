@@ -158,7 +158,7 @@ pnpm --dir apps/desktop build
    - Settle debounce state machine: waits until file size and mtime remain stable for unified default `settle_ms = 2000` (2,000 ms, configurable) and a non-exclusive read probe succeeds before emitting `watcher:file_settled`.
    - Routes settled files into either **Review Queue (`QueueOnly`)** or **Auto-Apply (High Confidence Only)** with pause/resume controls and backpressure queue limits—enforcing the invariant that **folder-level `QueueOnly` mode always takes precedence over auto-apply rules**.
 2. Implement Tauri v2 **System Tray** (Windows & Linux StatusNotifier/AppIndicator with graceful trayless GNOME fallback) and native **Notifications** (Windows Toast / Linux Freedesktop D-Bus) with quick actions (*Open Queue*, *Undo Last Batch*, *Pause Watcher*).
-3. Build the full **React 19 Interactive Desktop UI** on **customized `shadcn/ui` (Radix UI + Tailwind CSS v4)** with **calm tactile light/dark themes** and **subtle lightweight CSS/OS translucency** (native Windows Mica/Acrylic via Tauri with clean opaque/tinted tactile surfaces on Linux WebKitGTK; **zero WebGL2 / Liquid Glass dependency in Phases 1–4**, virtualized lists, SVG/CSS transitions respecting `prefers-reduced-motion`):
+3. Build the full **React 19 Interactive Desktop UI** on **Base UI (`@base-ui/react`) + Tailwind CSS v4** with our bespoke **archival-craft light/dark themes** and **subtle lightweight CSS/OS translucency** (native Windows Mica/Acrylic via Tauri with clean opaque/tinted tactile surfaces on Linux WebKitGTK; **zero Radix UI**, **zero WebGL2 / Liquid Glass dependency in Phases 1–4**, virtualized lists, SVG/CSS transitions respecting `prefers-reduced-motion`):
    - **Onboarding Flow**: Offline privacy pledge, interactive Practice Folder walkthrough, initial watched folder picker, optional model pack opt-in.
    - **Folder Queue & Review Cards**: Before/after path diff, confidence indicator, expandable `DecisionTrace` (**"Why This Name?"** token breakdown), conflict resolver modal, bulk approve/reject.
    - **Smart Rename Workbench**: Drag-and-drop or select files, live template token chips, instant collision-aware preview, batch execute.
@@ -169,13 +169,13 @@ pnpm --dir apps/desktop build
 ### Exact Crate & Directory Scope
 - `crates/filesmate-core/`: `src/watcher/`
 - `apps/desktop/src-tauri/`: `src/tray.rs`, `src/events.rs`, `src/commands/` (complete Phase 1–4 command surface)
-- `apps/desktop/src/`: `styles/`, `components/ui/` (customized `shadcn/ui` Radix + Tailwind v4), `components/shared/`, `lib/ipc.ts`, `lib/types.ts`, `lib/motion.ts`, `features/{onboarding,queue,rename,history,search,browser,rules,models,settings}/`
+- `apps/desktop/src/`: `styles/`, `components/ui/` (Base UI `@base-ui/react` + Tailwind v4), `components/shared/`, `lib/ipc.ts`, `lib/types.ts`, `lib/motion.ts`, `features/{onboarding,queue,rename,history,search,browser,rules,models,settings}/`
 
 ### Acceptance Criteria
 - [ ] `FolderWatcher` integration tests prove partial browser downloads (`.crdownload` written in chunks then renamed to `.pdf`) are ignored while incomplete and processed exactly once after settling (`settle_ms = 2000` default), and verify that a folder in `QueueOnly` mode **never** auto-applies even when a matched rule enables auto-apply.
 - [ ] Pausing/resuming watcher works globally and per folder; removing a watched folder cleanly tears down OS watch handles without leaking descriptors.
 - [ ] Tray menu reflects live queue count and watcher paused state on Windows and Linux (and gracefully skips tray without crashing when StatusNotifier is absent on Linux).
-- [ ] All core UI flows work end-to-end against the Rust backend with zero TypeScript errors, customized `shadcn/ui` light/dark tactile themes, subtle Windows Mica/Acrylic translucency with clean Linux WebKitGTK surfaces, **zero WebGL2/Liquid Glass dependencies**, accessible Radix keyboard navigation, and smooth scrolling on a 5,000-row virtualized table.
+- [ ] All core UI flows work end-to-end against the Rust backend with zero TypeScript errors, bespoke Base UI (`@base-ui/react`) archival-craft light/dark themes, subtle Windows Mica/Acrylic translucency with clean Linux WebKitGTK surfaces, **zero Radix UI and zero WebGL2/Liquid Glass dependencies**, accessible Base UI keyboard navigation, and smooth scrolling on a 5,000-row virtualized table.
 - [ ] Frontend component tests (Vitest + Testing Library) cover Review Cards (`DecisionTrace` *"Why This Name?"* breakdown), Smart Rename preview, History Undo conflict dialog, and Rules Builder validation.
 
 ### Automated Verification Commands

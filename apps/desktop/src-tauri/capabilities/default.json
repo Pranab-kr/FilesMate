@@ -1,0 +1,12 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "Least-privilege Phase 1 capabilities scoped strictly to the main FilesMate desktop window.",
+  "windows": ["main"],
+  "permissions": [
+    "core:default",
+    "allow-app-ping",
+    "allow-check-path-safety",
+    "allow-list-history-batches"
+  ]
+}

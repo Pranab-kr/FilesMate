@@ -1,0 +1,12 @@
+[package]
+name = "filesmate-worker"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Crash-isolated document and media extraction worker for FilesMate (zero network crates)"
+
+# INVARIANT: ZERO networking crates may ever be added to filesmate-worker.
+[dependencies]
+serde = { workspace = true }
+serde_json = { workspace = true }

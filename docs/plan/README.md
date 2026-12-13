@@ -69,7 +69,7 @@ FilesMate is built incrementally across six verifiable implementation phases fol
 | Phase | Title | Core Deliverable | Reviewer Effort (`gpt-6.3-astra`) | Status |
 | --- | --- | --- | --- | --- |
 | **Phase 0** | Architecture & Planning Blueprint | Complete specifications in `docs/plan/` (`README`, `ARCHITECTURE`, `AI_PIPELINE`, `SAFETY_AND_UNDO`, `PHASES`) | `xhigh` | **Done** |
-| **Phase 1** | Workspace Scaffold, Core Domain, File Safety & SQLite WAL Move Journal | Compiling Rust workspace + minimal Tauri v2 shell, safety guardrails, atomic move & batch/per-file undo journal | `xhigh` | **In Progress** |
+| **Phase 1** | Workspace Scaffold, Core Domain, File Safety & SQLite WAL Move Journal | Compiling Rust workspace + minimal Tauri v2 shell, safety guardrails, atomic move & batch/per-file undo journal | `xhigh` | **Done** |
 | **Phase 2** | Isolated Extraction Worker, Deterministic Classifier, Rules Engine & Smart `NameBuilder` | Crash-isolated `filesmate-worker` (length-prefixed JSON), rules & heuristic extraction, `DecisionTrace` (*"Why This Name?"*), Practice Folder demo & dry-run proposals | `xhigh` | Not Started |
 | **Phase 3** | SQLite `IndexStore` (FTS5 + Vectors), Tier-1 ONNX, Tier-2 OCR & Model Manager | Hybrid search index (`items` + `chunks` + FTS5 + `vec0`), calibrated ONNX classifier (`ort`), RapidOCR baseline + optional `Windows.Media.Ocr`, local embeddings & verified pack manager | `xhigh` | Not Started |
 | **Phase 4** | Cross-Platform `FolderWatcher`, Tray/Notifications & Full Interactive Desktop UI | Settle-debounced watcher daemon, Windows/Linux tray & notifications, full React 19 UI (Onboarding, Queue, Rename, History/Undo, Search, Rules) | `high` | Not Started |

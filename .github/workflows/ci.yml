@@ -1,0 +1,77 @@
+name: CI (Windows & Linux)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  verify:
+    name: Verify (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux Tauri & WebKitGTK system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            libssl-dev \
+            pkg-config
+
+      - name: Setup Rust toolchain (1.92+)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: "12.21.0"
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install frontend dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend typecheck, lint, test, and production build
+        run: |
+          pnpm --filter @filesmate/desktop typecheck
+          pnpm --filter @filesmate/desktop lint
+          pnpm --filter @filesmate/desktop test -- --run
+          pnpm --filter @filesmate/desktop build
+
+      - name: Rust formatting check
+        run: cargo fmt --all -- --check
+
+      - name: Rust Clippy (deny warnings — production & all targets)
+        run: |
+          cargo clippy -p filesmate-core --lib -- -D warnings
+          cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust workspace tests (including crash recovery & Tauri ACL tests)
+        run: |
+          cargo test --workspace
+          cargo test -p filesmate-core crash
+          cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+      - name: Build Tauri desktop host binary
+        run: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml
