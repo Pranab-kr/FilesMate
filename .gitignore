@@ -1,0 +1,41 @@
+# Reference artifacts (never commit)
+FileFlorist-1.0.0.dmg
+*.dmg
+
+# Rust / Cargo (Cargo.lock is intentionally committed for reproducible app builds)
+/target/
+**/target/
+**/*.rs.bk
+
+# Node / pnpm / Frontend
+node_modules/
+**/node_modules/
+apps/desktop/dist/
+apps/desktop/.vite/
+*.tsbuildinfo
+
+# Tauri generated files & staged sidecar binaries
+apps/desktop/src-tauri/gen/
+apps/desktop/src-tauri/binaries/*
+!apps/desktop/src-tauri/binaries/.gitkeep
+
+# Local runtime state, SQLite databases, downloaded model packs, logs
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+/runtime-data/
+/downloaded-models/
+*.gguf
+*.log
+.env
+.env.*
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
