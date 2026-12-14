@@ -21,11 +21,10 @@ Look for the `.AppImage` in the [release assets](https://github.com/Pranab-kr/Fi
 
 ```bash
 chmod +x FilesMate*.AppImage
-./FilesMate*.AppImage --check-worker
 ./FilesMate*.AppImage
 ```
 
-Use the exact filename if you have multiple versions. The worker check exits without opening a window; exit code `0` means the bundled file parser started successfully. If Arch reports a missing `libfuse.so.2`, install `fuse2` with `sudo pacman -S fuse2` or run `./FilesMate*.AppImage --appimage-extract-and-run`.
+Use the exact filename if you have multiple versions. If Arch reports a missing `libfuse.so.2`, install `fuse2` with `sudo pacman -S fuse2` or run `./FilesMate*.AppImage --appimage-extract-and-run`.
 
 For Linux test reports, include your desktop environment, Wayland or X11, the AppImage filename, and any terminal error. Remove private filenames and paths before posting.
 

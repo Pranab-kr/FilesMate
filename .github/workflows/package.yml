@@ -54,7 +54,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config patchelf libfuse2t64 flatpak flatpak-builder
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev pkg-config patchelf libfuse2t64 flatpak flatpak-builder xvfb xauth xdotool dbus-x11
           pnpm --dir apps/desktop tauri build --bundles deb,appimage
           dpkg-deb -x target/release/bundle/deb/*.deb "$RUNNER_TEMP/deb"
           timeout 30 "$RUNNER_TEMP/deb/usr/bin/filesmate-desktop" --check-worker
@@ -63,7 +63,9 @@ jobs:
         run: |
           cd target/release/bundle/appimage
           timeout 60 ./*.AppImage --appimage-extract > /dev/null
-          timeout 30 ./squashfs-root/AppRun --check-worker
+          file squashfs-root/usr/bin/filesmate*
+          grep '^Exec=' squashfs-root/*.desktop
+          timeout 30 ./squashfs-root/usr/bin/filesmate-desktop --check-worker
           sha256sum *.AppImage | tee SHA256SUMS-linux.txt
       - uses: actions/upload-artifact@v4
         if: runner.os == 'Linux'
@@ -74,6 +76,17 @@ jobs:
           path: |
             target/release/bundle/appimage/*.AppImage
             target/release/bundle/appimage/SHA256SUMS-linux.txt
+      - name: Check AppImage window on a virtual X11 display
+        if: runner.os == 'Linux'
+        run: |
+          cd target/release/bundle/appimage
+          timeout 60 dbus-run-session -- xvfb-run -a bash -eu <<'CHECK'
+          ./*.AppImage --appimage-extract-and-run &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          timeout 45 xdotool search --sync --onlyvisible --name '^FilesMate$'
+          kill -0 "$pid"
+          CHECK
       - name: Flatpak build and worker check
         if: runner.os == 'Linux' && !inputs.appimage_only
         run: |
