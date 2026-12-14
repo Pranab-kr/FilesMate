@@ -1,4 +1,4 @@
-use super::{AppError, AppPaths, Command, Process, Stdio, TEXT, VISION, gbnf::Task, prepare};
+use super::{AppError, AppPaths, Command, Process, Stdio, VISION, gbnf::Task, prepare};
 use crate::extract::containment::{StderrRingBuffer, spawn_stderr_drain};
 use serde_json::{Value, json};
 use std::{
@@ -9,6 +9,49 @@ use std::{
 use tokio::sync::Mutex;
 
 const IDLE: Duration = Duration::from_secs(300);
+fn preferred_device(list: &str) -> Option<(&str, &str)> {
+    list.lines()
+        .filter_map(|line| {
+            let (id, description) = line.trim().split_once(':')?;
+            id.strip_prefix("Vulkan")?.parse::<u32>().ok()?;
+            let free = description
+                .rsplit_once(", ")?
+                .1
+                .split_whitespace()
+                .next()?
+                .parse::<u32>()
+                .ok()?;
+            let dedicated = description.contains("NVIDIA")
+                || description.contains("Radeon RX")
+                || description.contains("Intel(R) Arc");
+            let name = description.rsplit_once(" (")?.0.trim();
+            (free >= 2800 && dedicated).then_some((free, id, name))
+        })
+        .max()
+        .map(|(_, id, name)| (id, name))
+}
+
+async fn vulkan_device(exe: &Path) -> Option<(String, String)> {
+    use tokio::io::AsyncReadExt;
+    let mut cmd = Command::new(exe);
+    cmd.arg("--list-devices").stderr(Stdio::null());
+    let mut probe = Process::spawn_with_output(cmd, 2 << 30, Stdio::piped()).ok()?;
+    let mut output = String::new();
+    tokio::time::timeout(Duration::from_secs(8), async {
+        probe
+            .child
+            .stdout
+            .take()?
+            .take(16384)
+            .read_to_string(&mut output)
+            .await
+            .ok()?;
+        probe.child.wait().await.ok()?.success().then_some(())
+    })
+    .await
+    .ok()??;
+    preferred_device(&output).map(|(id, name)| (id.to_owned(), name.to_owned()))
+}
 fn failure(message: &str) -> AppError {
     AppError::WorkerCrashed(message.into())
 }
@@ -99,6 +142,7 @@ fn port_from_log(log: &str) -> Option<u16> {
 }
 
 struct Server {
+    device: String,
     process: Process,
     token: String,
     port: u16,
@@ -128,7 +172,7 @@ impl Server {
             "--alias",
             "filesmate",
             "--ctx-size",
-            "8192",
+            "4096",
             "-ngl",
             if gpu { "auto" } else { "0" },
             "--threads",
@@ -143,11 +187,23 @@ impl Server {
         .arg(dir.join("model.gguf"))
         .env("LLAMA_API_KEY", &token)
         .stderr(Stdio::piped());
+        let managed = std::env::var_os(super::LLAMA).is_none();
+        let device = if gpu && managed && exe.with_file_name("ggml-vulkan.dll").is_file() {
+            vulkan_device(exe).await
+        } else {
+            None
+        };
+        let device = if let Some((id, name)) = device {
+            cmd.args(["--device", &id]);
+            name
+        } else if !gpu || managed {
+            cmd.args(["--device", "none", "--no-mmproj-offload"]);
+            "CPU".into()
+        } else {
+            "custom engine".into()
+        };
         if pack == VISION {
             cmd.arg("--mmproj").arg(dir.join("mmproj.gguf"));
-        } else if pack == TEXT {
-            // Keep the generation budget available for the requested JSON.
-            cmd.args(["--reasoning", "off"]);
         }
         let mut process = Process::spawn(cmd, 6 << 30)?;
         let log = StderrRingBuffer::new(65536);
@@ -168,6 +224,7 @@ impl Server {
             tokio::time::sleep(Duration::from_millis(100)).await;
         };
         let mut server = Self {
+            device,
             process,
             token,
             port,
@@ -238,16 +295,27 @@ impl Server {
     }
 }
 
+type DeviceListener = Arc<dyn Fn(&str) + Send + Sync>;
+
 #[derive(Default, Clone)]
-pub struct Assistant(Arc<Mutex<Option<Server>>>);
-impl Assistant {
+pub struct Vision {
+    slot: Arc<Mutex<Option<Server>>>,
+    on_device: Option<DeviceListener>,
+}
+impl Vision {
+    pub fn with_device_listener(&self, listener: impl Fn(&str) + Send + Sync + 'static) -> Self {
+        Self {
+            slot: self.slot.clone(),
+            on_device: Some(Arc::new(listener)),
+        }
+    }
     pub async fn unload(&self) {
-        self.0.lock().await.take();
+        self.slot.lock().await.take();
     }
     /// Prevent another request from opening this pack between unload and deletion.
     /// Called on the model manager's blocking I/O thread.
     pub fn delete_pack(&self, paths: &AppPaths, id: &str) -> Result<u64, AppError> {
-        let mut slot = self.0.blocking_lock();
+        let mut slot = self.slot.blocking_lock();
         if slot.as_ref().is_some_and(|server| server.pack == id) {
             let mut server = slot.take().unwrap();
             server.process.guard.terminate_tree();
@@ -262,12 +330,17 @@ impl Assistant {
         prompt: String,
         image: Option<String>,
     ) -> Result<Value, AppError> {
-        let pack = if image.is_some() {
-            VISION
-        } else {
-            super::text_pack(paths).unwrap_or(TEXT)
-        };
-        let mut slot = self.0.lock().await;
+        super::pause::run(paths, "vision", self.generate(paths, task, prompt, image)).await
+    }
+    async fn generate(
+        &self,
+        paths: &AppPaths,
+        task: Task,
+        prompt: String,
+        image: Option<String>,
+    ) -> Result<Value, AppError> {
+        let pack = VISION;
+        let mut slot = self.slot.lock().await;
         if slot
             .as_ref()
             .is_some_and(|s| s.pack != pack || s.last.elapsed() >= IDLE)
@@ -283,14 +356,12 @@ impl Assistant {
             // offload when the runtime cannot allocate GPU memory.
             *slot = Some(match Server::launch(&exe, &dir, pack, true).await {
                 Ok(server) => server,
-                Err(AppError::WorkerCrashed(msg))
-                    if msg.starts_with("Local inference failed to start") =>
-                {
+                Err(AppError::WorkerCrashed(_) | AppError::WorkerTimeout(_)) => {
                     Server::launch(&exe, &dir, pack, false).await?
                 }
                 Err(e) => return Err(e),
             });
-            let weak = Arc::downgrade(&self.0);
+            let weak = Arc::downgrade(&self.slot);
             let pid = slot.as_ref().unwrap().process.guard.pid();
             tokio::spawn(async move {
                 let mut wait = IDLE;
@@ -311,10 +382,13 @@ impl Assistant {
             });
         }
         let mut server = slot.take().unwrap();
+        if let Some(report) = &self.on_device {
+            report(&server.device);
+        }
         let (code, reply) = server.request(Some(task.request(prompt, image))).await?;
         if code != 200 {
             return Err(failure(
-                "Local inference rejected the request. Try a shorter selection.",
+                "The picture model could not read this image. Check its setup in Settings.",
             ));
         }
         server.last = Instant::now();
@@ -322,17 +396,23 @@ impl Assistant {
         let text = reply["choices"][0]["message"]["content"]
             .as_str()
             .unwrap_or_default();
-        match serde_json::from_str(text) {
-            Ok(value) => Ok(value),
-            Err(_) if matches!(task, Task::Answer) => Ok(Value::Null),
-            Err(_) => Err(failure("Model did not return complete structured data.")),
-        }
+        // A truncated generation is a missing title, not a crashed worker.
+        Ok(serde_json::from_str(text).unwrap_or(Value::Null))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn skips_shared_graphics_and_low_vram() {
+        let list = "Available devices:\n Vulkan0: Intel(R) UHD Graphics (8060 MiB, 7401 MiB free)\n Vulkan1: NVIDIA GeForce RTX 2050 (3964 MiB, 3369 MiB free)";
+        assert_eq!(
+            preferred_device(list),
+            Some(("Vulkan1", "NVIDIA GeForce RTX 2050"))
+        );
+        assert_eq!(preferred_device(&list.replace("3369", "1200")), None);
+    }
     #[tokio::test]
     async fn startup_waits_for_loading_requires_auth_and_unloads_the_listener() {
         let tmp = tempfile::tempdir().unwrap();
@@ -348,25 +428,31 @@ mod tests {
                 .success()
         );
         assert!(
-            Server::launch(&exe, &tmp.path().join("open-model"), TEXT, false)
+            Server::launch(&exe, &tmp.path().join("open-model"), VISION, false)
                 .await
                 .is_err()
         );
-        let server = Server::launch(&exe, tmp.path(), TEXT, false).await.unwrap();
+        let server = Server::launch(&exe, tmp.path(), VISION, false)
+            .await
+            .unwrap();
         let port = server.port;
         let pid = server.process.guard.pid();
-        let assistant = Assistant::default();
-        *assistant.0.lock().await = Some(server);
+        let (tx, rx) = std::sync::mpsc::channel();
+        let assistant =
+            Vision::default().with_device_listener(move |name| tx.send(name.to_owned()).unwrap());
+        assert_eq!(server.device, "CPU");
+        *assistant.slot.lock().await = Some(server);
         let result = assistant
             .complete(
                 &AppPaths::from_override_root(tmp.path()),
-                Task::Answer,
-                "Question".into(),
+                Task::Title,
+                "Describe".into(),
                 None,
             )
             .await
             .unwrap();
-        assert_eq!(result["status"], "notInFiles");
+        assert_eq!(result["title"], "Blue boat");
+        assert_eq!(rx.try_recv().unwrap(), "CPU");
         assistant.unload().await;
         tokio::time::timeout(Duration::from_secs(3), async {
             while owns_socket(pid, port) {

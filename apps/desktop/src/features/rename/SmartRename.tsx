@@ -10,8 +10,19 @@ import { Review } from "../queue/Review"
 import { Rules } from "./Rules"
 
 const initialTemplate = "{date}_{time}_{vendor}_{doc_type}_{camera}_{subject}.{ext}"
+const fields = new Set("date time year month day vendor sender doc_type category subject title ref reference amount currency camera origin original orig_name stem index counter ext".split(" "))
 
-export function SmartRename({ active, preview, practice, shell }: { active: boolean; preview: boolean; practice?: boolean; shell?: ShellRequest }) {
+function templateError(value: string) {
+  if (!value.trim()) return "Enter a template to enable approval."
+  if (/[{}]/.test(value.replace(/\{[^{}]+\}/g, ""))) return "Finish each field with matching braces, like {date}."
+  for (const match of value.matchAll(/\{([^{}]+)\}/g)) {
+    if (!fields.has(match[1]!.trim().toLowerCase())) return `Unknown field ${match[0]}. Choose a field below.`
+  }
+  if (/\{ext\}/i.test(value.replace(/\.\{ext\}$/i, ""))) return "Use .{ext} only at the end of the name."
+  if (!value.replace(/\.\{ext\}$/i, "").trim()) return "Add a name before the extension."
+}
+
+export function SmartRename({ active, preview, practice, shell, onSettings }: { active: boolean; preview: boolean; practice?: boolean; shell?: ShellRequest; onSettings: () => void }) {
   const [folder, setFolder] = useState("")
   const [recursive, setRecursive] = useState(false)
   const [parentDir, setParentDir] = useState("")
@@ -23,7 +34,9 @@ export function SmartRename({ active, preview, practice, shell }: { active: bool
   const [custom, setCustom] = useState<{ template: string; previews: Proposal[] }>()
   const [draft, setDraft] = useState(false)
   const [direct, setDirect] = useState(false)
-  const [working, setWorking] = useState(false)
+  const [baseTemplate, setBaseTemplate] = useState(initialTemplate)
+  const [reviewBusy, setReviewBusy] = useState(false)
+  const problem = templateError(template.trim())
   const changed = draft && !!scan && (!custom || template.trim() !== custom.template)
 
   function edit(value: string) {
@@ -32,31 +45,19 @@ export function SmartRename({ active, preview, practice, shell }: { active: bool
     setError("")
   }
 
-  useEffect(() => {
-    if (!active || !changed || !scan || !template.trim() || busy || preview) return
-    let live = true
-    const timer = window.setTimeout(async () => {
-      setWorking(true)
-      try {
-        const { previews } = await previewRename(scan.proposals.map(item => item.sourcePath), template.trim())
-        if (live) setCustom({ template: template.trim(), previews })
-      } catch (err) { if (live) setError(errorMessage(err)) }
-      finally { if (live) setWorking(false) }
-    }, 450)
-    return () => { live = false; window.clearTimeout(timer); setWorking(false) }
-  }, [active, changed, scan, template, busy, preview])
-
   async function selectFiles(dropped?: string[]) {
-    if (!active || busy || preview) return
+    if (!active || busy || preview || reviewBusy) return
     setBusy("Reading selected files…")
     try {
       const paths = dropped ?? await pickFiles()
       if (!paths.length) return
-      const { previews } = await previewRename(paths, template.trim() || initialTemplate)
+      const chosen = problem ? initialTemplate : template.trim()
+      const { previews } = await previewRename(paths, chosen)
       clearResults()
       setFolder("")
       setDirect(true)
-      setTemplate(template.trim() || initialTemplate)
+      setTemplate(chosen)
+      setBaseTemplate(chosen)
       setScan({ scanId: previews[0]?.fileId ?? "", proposals: previews, skipped: [],
         stats: { totalScanned: paths.length, proposed: previews.length, skipped: 0, elapsedMs: 0 } })
     } catch (err) { setError(errorMessage(err)) } finally { setBusy("") }
@@ -81,6 +82,8 @@ export function SmartRename({ active, preview, practice, shell }: { active: bool
   }, [shell])
 
   function clearResults() {
+    setTemplate(initialTemplate)
+    setBaseTemplate(initialTemplate)
     setDraft(false)
     setDirect(false)
     setNotice("")
@@ -129,7 +132,7 @@ export function SmartRename({ active, preview, practice, shell }: { active: bool
   }
 
   async function applyTemplate() {
-    if (!scan || busy || preview) return
+    if (!scan || busy || preview || problem || reviewBusy) return
     setBusy("Checking proposed names…")
     setError("")
     try {
@@ -153,7 +156,7 @@ export function SmartRename({ active, preview, practice, shell }: { active: bool
       <p className="description">{preview
         ? "Try the interactive example below. Open the desktop app to scan a folder or create practice files."
         : "Review proposed names and folders. Scanning leaves your files in place."}</p>
-      {!preview && <fieldset disabled={!!busy}>
+      {!preview && <fieldset disabled={!!busy || reviewBusy}>
         <form onSubmit={event => { event.preventDefault(); void runScan(false) }}>
           <label className="field-label" htmlFor="scan-folder">Folder path</label>
           <div className="path-row flex gap-3">
@@ -199,21 +202,25 @@ export function SmartRename({ active, preview, practice, shell }: { active: bool
         </details>
         {scan && scan.proposals.length > 0 && <details className="template-editor" open={direct || undefined}>
           <summary><FilePenLine size={16} /> Customize the name template <ChevronDown size={15} /></summary>
-          <p id="template-help">Preview names in their original folders. Try <code>{"{ref}"}</code> for an invoice number or <code>{"{year}"}</code> for a shorter date. Extensions stay the same.</p>
+          <p id="template-help">Choose Preview template to rename in the original folders. Missing fields are skipped. Use <code>{"{original}"}</code> to keep the current name. Extensions stay the same.</p>
           <form className="path-row flex gap-3" onSubmit={event => { event.preventDefault(); void applyTemplate() }}>
             <label className="field grow"><input aria-label="Name template" aria-describedby="template-help" value={template} spellCheck={false}
               onChange={event => edit(event.target.value)} /></label>
-            <Button type="submit" size="large" disabled={!template.trim() || !!busy}>Preview template</Button>
+            <Button type="submit" size="large" disabled={!!problem || !!busy}>Preview template</Button>
           </form>
           <div className="flex flex-wrap gap-2 mt-3">
-            {["date", "time", "year", "vendor", "camera", "subject", "original", "ref", "doc_type"].map(token =>
+            {["date", "time", "year", "vendor", "camera", "subject", "original", "ref", "doc_type", "counter"].map(token =>
               <Button variant="chip" size="small" key={token} onClick={() =>
-                edit(template.replace(/(\.\{ext\})?$/, (_, ext) => (template ? "_" : "") + "{" + token + "}" + (ext ?? ".{ext}")))}>
+                edit(template.trim().replace(/(\.\{ext\})?$/i, (_, ext, index) => (index && !/[\s_-]$/.test(template.slice(0, index)) ? "_" : "") + "{" + token + "}" + (ext ?? ".{ext}")))}>
                 {"{" + token + "}"}</Button>)}
           </div>
-          {working && <p role="status">Checking names…</p>}
-          {changed && !working && !template.trim() && <p>Enter a template to enable approval.</p>}
+          {changed && problem && <p role="alert">{problem}</p>}
         </details>}
+        {changed && <p role="status">Preview your edits before approving. <Button size="small" onClick={() => {
+          setTemplate(custom?.template ?? baseTemplate)
+          setDraft(false)
+          setError("")
+        }}>Discard edits</Button></p>}
         {custom && <div className="template-applied">
           Showing <code>{custom.template}</code>
           {!direct && <Button variant="quiet" size="small" onClick={() => {
@@ -229,8 +236,9 @@ export function SmartRename({ active, preview, practice, shell }: { active: bool
         <LoaderCircle size={16} className="working" /> {busy}
       </p>}
       {error && <ErrorMessage error={error} />}
+      {scan && scan.proposals.length > 0 && <p className="description">Select files to suggest names from document text or pictures. <Button size="small" variant="quiet" onClick={onSettings}>Set up picture analysis</Button></p>}
       {scan ? <Review skipped={scan.skipped} folder={folder.trim()} proposals={custom?.previews ?? scan.proposals}
-        disabled={!!busy || changed} key={custom?.template ?? scan.scanId} onChange={next => {
+         setReviewBusy={setReviewBusy} disabled={!!busy || changed} key={custom?.template ?? scan.scanId} onChange={next => {
           if (!custom) setScan({ ...scan, proposals: next })
           else {
             const remaining = new Set(next.map(p => p.sourcePath))

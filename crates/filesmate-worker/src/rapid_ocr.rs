@@ -22,7 +22,52 @@ fn decode(bytes: &[u8]) -> Result<RgbImage> {
     limits.max_image_height = Some(16384);
     limits.max_alloc = Some(96 * 1024 * 1024);
     reader.limits(limits);
-    Ok(reader.decode()?.into_rgb8())
+    if reader.format() == Some(image::ImageFormat::Jpeg) {
+        let (w, h) =
+            image::ImageReader::with_format(std::io::Cursor::new(bytes), image::ImageFormat::Jpeg)
+                .into_dimensions()?;
+        if u64::from(w) * u64::from(h) > 24_000_000 {
+            return Ok(crate::image::scaled_jpeg(bytes)?.into_rgb8());
+        }
+    }
+    let mut img = reader.decode()?;
+    if let Ok(meta) = exif::Reader::new().read_from_container(&mut std::io::Cursor::new(bytes))
+        && let Some(o) = meta
+            .get_field(exif::Tag::Orientation, exif::In::PRIMARY)
+            .and_then(|f| f.value.get_uint(0))
+            .and_then(|n| u8::try_from(n).ok())
+            .and_then(image::metadata::Orientation::from_exif)
+    {
+        img.apply_orientation(o);
+    }
+    if img.color().has_alpha() {
+        // Dropping alpha can turn a transparent black icon into a solid black square.
+        let mut rgba = img.into_rgba8();
+        let light = rgba.pixels().filter(|p| p[3] > 0).fold(0i64, |sum, p| {
+            sum + (i64::from(p[0]) + i64::from(p[1]) + i64::from(p[2]) - 384) * i64::from(p[3])
+        }) > 0;
+        let bg = if light { 32u16 } else { 255 };
+        for p in rgba.pixels_mut() {
+            let a = u16::from(p[3]);
+            for c in &mut p.0[..3] {
+                *c = ((u16::from(*c) * a + bg * (255 - a) + 127) / 255) as u8;
+            }
+        }
+        img = image::DynamicImage::ImageRgba8(rgba);
+    }
+    Ok(img.into_rgb8())
+}
+
+#[test]
+fn transparent_icons_retain_foreground_contrast() {
+    for color in [0, 255] {
+        let mut icon = image::RgbaImage::new(3, 3);
+        icon.put_pixel(1, 1, image::Rgba([color, color, color, 255]));
+        let mut png = std::io::Cursor::new(Vec::new());
+        icon.write_to(&mut png, image::ImageFormat::Png).unwrap();
+        let rgb = decode(png.get_ref()).unwrap();
+        assert!(rgb.get_pixel(0, 0)[0].abs_diff(rgb.get_pixel(1, 1)[0]) > 200);
+    }
 }
 
 fn raster(bytes: &[u8], page: u32) -> Result<RgbImage> {
@@ -166,8 +211,11 @@ fn verified_raster(path: &Path, page: u32, expected: &str) -> Result<RgbImage> {
 
 pub fn vision_page(path: &Path, page: u32, expected: &str) -> Result<String> {
     use base64::Engine;
-    let image = image::DynamicImage::ImageRgb8(verified_raster(path, page, expected)?)
-        .thumbnail(1280, 1280);
+    let mut image = image::DynamicImage::ImageRgb8(verified_raster(path, page, expected)?);
+    // Upscaling icons adds vision tiles without adding any detail.
+    if image.width().max(image.height()) > 1280 {
+        image = image.thumbnail(1280, 1280);
+    }
     let mut jpeg = Vec::new();
     image::codecs::jpeg::JpegEncoder::new_with_quality(&mut jpeg, 85).encode_image(&image)?;
     if jpeg.len() > 2 * 1024 * 1024 {

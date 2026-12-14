@@ -124,6 +124,29 @@ pub async fn get_batch_details(
     .await
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum HistoryScope {
+    Batch(BatchId),
+    All,
+}
+
+#[tauri::command]
+pub async fn delete_history<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    scope: HistoryScope,
+) -> Result<usize, ApiError> {
+    let id = match scope {
+        HistoryScope::Batch(id) => Some(id),
+        HistoryScope::All => None,
+    };
+    let core = state.core();
+    let deleted = blocking(move || core.journal().delete_history(id)).await?;
+    events::changed(&app);
+    Ok(deleted)
+}
+
 #[tauri::command]
 pub async fn undo_batch<R: Runtime>(
     app: AppHandle<R>,
@@ -280,6 +303,50 @@ pub async fn execute_batch<R: Runtime>(
     .await?;
     events::changed(&app);
     Ok(result)
+}
+
+#[tauri::command]
+pub async fn suggest_content_name<R: Runtime>(
+    app: AppHandle<R>,
+    state: State<'_, AppState>,
+    file_id: FileId,
+) -> Result<filesmate_core::domain::Proposal, ApiError> {
+    let space = state.workspace.clone();
+    let expired = || invalid("Preview changed. Scan again.");
+    let original = space
+        .lock()
+        .unwrap()
+        .previews
+        .get(&file_id)
+        .cloned()
+        .ok_or_else(expired)?;
+    let media = state.media.with_device_listener(move |device| {
+        let _ = app.emit_to(
+            "main",
+            "vision:device",
+            json!({"fileId":file_id,"device":device}),
+        );
+    });
+    let suggestion =
+        filesmate_core::insights::rename::suggest(&state.core, &state.worker, &media, &original)
+            .await?;
+    blocking(move || {
+        let mut ws = space.lock().unwrap();
+        let mut tracker = CollisionTracker::new();
+        for other in ws.previews.values().chain(ws.queue.values()) {
+            if other.source_path != original.source_path {
+                tracker.claim(Path::new(&other.proposed_dest_path))
+            }
+        }
+        let p = ws
+            .previews
+            .get_mut(&file_id)
+            .filter(|p| **p == original)
+            .ok_or_else(expired)?;
+        suggestion.apply(p, &mut tracker)?;
+        Ok(p.clone())
+    })
+    .await
 }
 
 #[tauri::command]

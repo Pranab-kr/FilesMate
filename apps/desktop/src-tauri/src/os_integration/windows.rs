@@ -11,6 +11,14 @@ pub fn configure(manager: &str, enabled: bool) -> io::Result<()> {
         .ok_or_else(|| io::Error::other("Invalid application path"))?;
     let user = RegKey::predef(HKEY_CURRENT_USER);
     for class in ["*", "Directory"] {
+        // Remove the retired verb only when it belongs to this installation.
+        let old = format!(r"Software\Classes\{class}\shell\FilesMate.ask");
+        if let Ok(command) = user.open_subkey(format!(r"{old}\command"))
+            && command.get_value::<String, _>("").ok() == Some(format!("\"{exe}\" --ask \"%1\""))
+        {
+            drop(command);
+            user.delete_subkey_all(old)?;
+        }
         for (key, label) in super::ACTIONS {
             let path = format!(r"Software\Classes\{class}\shell\FilesMate.{key}");
             let expected = format!("\"{exe}\" --{key} \"%1\"");

@@ -288,6 +288,7 @@ export interface SearchResponse {
 }
 
 export interface ModelPackStatus {
+  engineUpdateBytes?: number
   packId: string
   version: string
   license: string
@@ -296,24 +297,13 @@ export interface ModelPackStatus {
   status: "Ready" | "NotInstalled" | "Error"
 }
 
-export interface AssistantStatus {
-  textReady: boolean; visionReady: boolean; speechReady: boolean
+export interface AiStatus {
+  paused: Record<string, boolean>; visionReady: boolean; speechReady: boolean
   llamaConfigured: boolean; whisperConfigured: boolean; totalRamMb: number
-}
-export interface Answer {
-  requestId: string; grounded: boolean; answer: string; error?: string
-  citations: { path: string; quote: string; pageNumber: number | null; startMs: number | null; endMs: number | null }[]
-}
-export interface Summary {
-  keyPoints: string[]; dates: string[]; actionItems: string[]; entities: string[]; sampled: boolean
 }
 export interface PdfPreview {
   sourceHash: string; pageCount: number
   segments: { startPage: number; endPage: number; outputFilename: string }[]
-}
-export interface AnalyzedDocument {
-  category: FileCategory; title: string | null; vendorOrSender: string | null; documentDate: string | null
-  currency: string | null; totalAmount: string | null; referenceId: string | null; evidenceQuotes: string[]
 }
 
 export interface WatchStatus {

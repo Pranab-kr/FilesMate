@@ -20,7 +20,6 @@ struct Action {
 constexpr Action actions[] = {
     {L"Organize with FilesMate", L"--organize"},
     {L"Smart Rename", L"--smart-rename"},
-    {L"Ask FilesMate", L"--ask"},
 };
 constexpr ULONG count = static_cast<ULONG>(std::size(actions));
 

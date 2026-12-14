@@ -12,7 +12,7 @@ fn main() {
         assert!(args.windows(2).any(|v| v == pair));
     }
     assert!(args.iter().any(|a| a == "--offline"));
-    assert!(args.windows(2).any(|v| v == ["--reasoning", "off"]));
+    assert!(args.iter().any(|s| s == "--mmproj"));
     let key = env::var("LLAMA_API_KEY").unwrap();
     assert_eq!(key.len(), 64);
     assert!(!args.iter().any(|s| s.contains(&key)));
@@ -68,7 +68,7 @@ fn main() {
             }
             (
                 "200 OK",
-                r#"{"choices":[{"message":{"content":"{\"status\":\"notInFiles\",\"claims\":[]}"}}]}"#,
+                r#"{"choices":[{"message":{"content":"{\"title\":\"Blue boat\"}"}}]}"#,
             )
         };
         write!(socket, "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).unwrap();

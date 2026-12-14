@@ -28,9 +28,28 @@ pub async fn extract_local(
     paths: &crate::config::AppPaths,
     path: &Path,
 ) -> Result<ExtractionResult, AppError> {
+    extract_with_ocr(worker, paths, path, Default::default()).await
+}
+
+// Naming needs the file's BLAKE3 fingerprint, not duplicate-detection hashes.
+// Avoid decoding every photo again before and after vision inference.
+pub(crate) fn naming_options() -> crate::extract::ExtractOptions {
+    crate::extract::ExtractOptions {
+        compute_perceptual_hashes: false,
+        ..Default::default()
+    }
+}
+
+pub(crate) async fn extract_with_ocr(
+    worker: &WorkerPool,
+    paths: &crate::config::AppPaths,
+    path: &Path,
+    options: crate::extract::ExtractOptions,
+) -> Result<ExtractionResult, AppError> {
     use crate::ai::{packs, tier2::rapid_ocr};
-    let mut ex = worker.extract(path).await?;
-    if !rapid_ocr::pages(&ex).is_empty()
+    let mut ex = worker.extract_with_options(path, options).await?;
+    if !crate::ai::tier3::pause::flags(paths).blocked("ocr")
+        && !rapid_ocr::pages(&ex).is_empty()
         && packs::active(paths, packs::find(packs::OCR)?).is_some()
         && let Err(error) = rapid_ocr::enrich(paths, worker, path, &mut ex).await
     {
@@ -329,7 +348,7 @@ pub async fn preview_rename(
 ) -> Result<Vec<Proposal>, AppError> {
     preview_rename_with_extractor(safety, rules, habits, paths, template, |path| {
         let p = path.to_path_buf();
-        async move { extract_local(worker, safety.app_paths(), &p).await }
+        async move { extract_with_ocr(worker, safety.app_paths(), &p, naming_options()).await }
     })
     .await
 }

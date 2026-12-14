@@ -126,7 +126,7 @@ export function Search() {
       <div className="field grow"><input type="search" aria-label="Search files" placeholder={folder ? "Search in this folder…" : "Search all indexed files…"}
         value={query} onChange={e => setQuery(e.target.value)} /></div>
       <select aria-label="Search mode" value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
-        <option>Hybrid</option><option>Keyword</option><option>Semantic</option>
+        <option value="Hybrid">Words and meaning</option><option value="Keyword">Exact words</option><option value="Semantic">Similar meanings</option>
       </select>
     </div>
     {folder && <div className="flow mt-3">

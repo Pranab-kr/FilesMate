@@ -20,6 +20,7 @@ use uuid::Uuid;
 pub struct Jobs {
     index_jobs: Mutex<HashMap<String, Arc<AtomicBool>>>,
     downloads: Mutex<HashMap<String, Arc<AtomicBool>>>,
+    progress: Mutex<HashMap<String, Value>>,
     indexing: tokio::sync::Mutex<()>,
     encoder: Mutex<Option<Box<dyn filesmate_core::index::Embedder + Send>>>,
 }
@@ -48,7 +49,9 @@ pub async fn search_files(
             .encoder
             .lock()
             .map_err(|_| AppError::Internal("encoder unavailable".into()))?;
-        if encoder.is_none() && mode != SearchMode::Keyword {
+        if filesmate_core::ai::tier3::pause::flags(core.paths()).blocked("search") {
+            encoder.take();
+        } else if encoder.is_none() && mode != SearchMode::Keyword {
             *encoder = jobs::encoder(&core);
         }
         db.search(
@@ -135,7 +138,11 @@ pub fn get_hardware_profile() -> hardware::HardwareProfile {
 #[tauri::command]
 pub async fn list_model_packs(state: State<'_, AppState>) -> Result<Value, ApiError> {
     let core = state.core();
-    blocking(move || Ok(json!({"packs":packs::list(core.paths())?}))).await
+    let jobs = state.jobs.clone();
+    blocking(move || {
+        Ok(json!({"packs":packs::list(core.paths())?,"progress":&*jobs.progress.lock().unwrap()}))
+    })
+    .await
 }
 
 #[tauri::command]
@@ -144,7 +151,7 @@ pub async fn download_model_pack<R: Runtime>(
     state: State<'_, AppState>,
     pack_id: String,
 ) -> Result<Value, ApiError> {
-    packs::find(&pack_id)?;
+    let pack = packs::find(&pack_id)?;
     let core = state.core();
     let jobs = state.jobs.clone();
     let cancel = Arc::new(AtomicBool::new(false));
@@ -154,18 +161,32 @@ pub async fn download_model_pack<R: Runtime>(
             return Err(AppError::FileLocked(pack_id).into());
         }
         running.insert(pack_id.clone(), cancel.clone());
+        jobs.progress.lock().unwrap().insert(
+            pack_id.clone(),
+            json!({
+                "packId":pack_id,"stage":"Starting","downloadedBytes":0,
+                "totalBytes":pack.files.iter().map(|a|a.bytes).sum::<u64>()
+            }),
+        );
     }
     let id = Uuid::now_v7().to_string();
     let response = json!({"downloadJobId":id});
     tokio::spawn(async move {
         let ui = window.clone();
         let pack = pack_id.clone();
+        let active = jobs.clone();
         let result = tokio::task::spawn_blocking(move || {
             packs::download(core.paths(), &pack, &cancel, |progress| {
+                active
+                    .progress
+                    .lock()
+                    .unwrap()
+                    .insert(pack.clone(), json!(progress));
                 let _ = ui.emit_to("main", "model:download_progress", progress);
             })
         })
         .await;
+        jobs.progress.lock().unwrap().remove(&pack_id);
         jobs.downloads.lock().unwrap().remove(&pack_id);
         let (status, error) = match result {
             Ok(Ok(())) => ("Ready", None),
@@ -199,7 +220,7 @@ pub async fn delete_model_pack<R: Runtime>(
 ) -> Result<Value, ApiError> {
     let core = state.core();
     let jobs = state.jobs.clone();
-    let assistant = state.assistant.clone();
+    let media = state.media.clone();
     let _index_guard = jobs.indexing.lock().await;
     let jobs = jobs.clone();
     blocking(move || {
@@ -208,9 +229,7 @@ pub async fn delete_model_pack<R: Runtime>(
             return Err(AppError::FileLocked(pack_id));
         }
         let bytes = match pack_id.as_str() {
-            filesmate_core::ai::tier3::TEXT
-            | filesmate_core::ai::tier3::LEGACY_TEXT
-            | filesmate_core::ai::tier3::VISION => assistant.delete_pack(core.paths(), &pack_id)?,
+            filesmate_core::ai::tier3::VISION => media.delete_pack(core.paths(), &pack_id)?,
             _ => packs::delete(core.paths(), &pack_id)?,
         };
         if pack_id == packs::BGE {

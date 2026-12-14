@@ -49,41 +49,19 @@
     ]
   },
   {
-    "packId": "qwen3.5-2b",
-    "version": "f6d5376be1ed",
-    "license": "Apache-2.0",
-    "files": [{
-      "name": "model.gguf",
-      "bytes": 1280835840,
-      "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
-      "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf"
-    }]
-  },
-  {
-    "packId": "qwen2.5-3b",
-    "version": "7dabda4d13d5",
-    "license": "Qwen Research",
-    "files": [{
-      "name": "model.gguf",
-      "bytes": 2104932768,
-      "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
-      "url": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf"
-    }]
-  },
-  {
     "packId": "smolvlm",
-    "version": "e75618fdae83",
+    "version": "1bc3c9f74cea",
     "license": "Apache-2.0",
     "files": [{
       "name": "model.gguf",
-      "bytes": 1112242368,
-      "sha256": "dc80966bd84789de64115f07888939c03abb1714d431c477dfb405517a554af5",
-      "url": "https://huggingface.co/ggml-org/SmolVLM-Instruct-GGUF/resolve/e75618fdae83145c487f1b4d8115bb02a5b58ecc/SmolVLM-Instruct-Q4_K_M.gguf"
+      "bytes": 1112602656,
+      "sha256": "0cf76814555b8665149075b74ab6b5c1d428ea1d3d01c1918c12012e8d7c9f58",
+      "url": "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF/resolve/1bc3c9f74ceafd4c8d4411cc9cf188bba3798f91/SmolVLM2-2.2B-Instruct-Q4_K_M.gguf"
     }, {
       "name": "mmproj.gguf",
-      "bytes": 592521344,
-      "sha256": "86b84aa7babf1ab51a6366d973b9d380354e92c105afaa4f172cc76d044da739",
-      "url": "https://huggingface.co/ggml-org/SmolVLM-Instruct-GGUF/resolve/e75618fdae83145c487f1b4d8115bb02a5b58ecc/mmproj-SmolVLM-Instruct-Q8_0.gguf"
+      "bytes": 592523200,
+      "sha256": "ae07ea1facd07dd3230c4483b63e8cda96c6944ad2481f33d531f79e892dd024",
+      "url": "https://huggingface.co/ggml-org/SmolVLM2-2.2B-Instruct-GGUF/resolve/1bc3c9f74ceafd4c8d4411cc9cf188bba3798f91/mmproj-SmolVLM2-2.2B-Instruct-Q8_0.gguf"
     }]
   },
   {

@@ -557,7 +557,7 @@ $$\text{RRF}(c) = \frac{w_{\text{fts}}}{60 + \text{rank}_{\text{fts}}(c)} + \fra
 
 ## 5. Tier 3: Optional On-Demand Deep AI Packs (`crates/filesmate-core/src/ai/tier3/`)
 
-Tier 3 handles ambiguous documents, natural-language rule authoring, grounded multi-file Q&A, summarization, image understanding, and audio/video transcription. It is **never installed by default** and **never kept resident when idle**.
+Tier 3 provides optional picture naming and speech transcription. Document naming uses extracted text and rules. Earlier proposals for text generation and chat are outside the release scope.
 
 ### 5.1 Local `llama.cpp` Sidecar (`llama-server`)
 
@@ -565,10 +565,9 @@ Tier 3 handles ambiguous documents, natural-language rule authoring, grounded mu
 
 | Pack ID | Model | Quant | Disk Size | Min RAM / VRAM | Capabilities |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| `qwen3.5-2b` | Qwen 3.5 2B | `Q4_K_M` | 1.28 GB | 8 GB RAM, GPU optional | Cited Q&A, summaries, review-only rule drafts |
-| `smolvlm` | SmolVLM-Instruct + `mmproj` | `Q4_K_M` + `Q8_0` | 1.70 GB | 8 GB RAM, GPU optional | On-demand analysis of one image or scanned page |
+| `smolvlm` | SmolVLM2-2.2B-Instruct + `mmproj` | `Q4_K_M` + `Q8_0` | 1.70 GB | 8 GB RAM, GPU optional | On-demand analysis of one image or scanned page |
 
-FilesMate prefers `qwen3.5-2b` and uses the existing `qwen2.5-3b` pack only when the newer model is absent. See [runtime setup](./README.md#phase-5--ask-filesmate-and-split-pdfs).
+See [runtime setup](./README.md#phase-5--content-names-transcription-and-pdf-splitting).
 
 #### Hardware Backend Auto-Selection (Windows & Linux)
 

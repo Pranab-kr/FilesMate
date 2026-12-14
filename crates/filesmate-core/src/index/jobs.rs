@@ -14,6 +14,9 @@ use crate::{
 use std::{collections::HashSet, path::Path};
 
 pub fn encoder(core: &FilesMateCore) -> Option<Box<dyn Embedder + Send>> {
+    if tier3::pause::flags(core.paths()).blocked("search") {
+        return None;
+    }
     #[cfg(feature = "onnx")]
     {
         crate::ai::tier2::embedder::OnnxEmbedder::open(core.paths())
@@ -56,6 +59,7 @@ pub async fn reindex_cancellable(
     let mut skipped = Vec::new();
     let files = pipeline::discover_eligible_files(&safety, root, true, false, &mut skipped)?;
     let mut db = IndexStore::open(&core.paths().index_db_path())?;
+    let paused = tier3::pause::flags(core.paths());
     let mut enc = encoder(core);
     let ocr = packs::find(packs::OCR)?;
     let ocr_version = packs::active(core.paths(), ocr).map(|_| ocr.version.as_str());
@@ -114,6 +118,18 @@ pub async fn reindex_cancellable(
             }
         };
         live.insert(path.to_owned());
+        // Avoid replacing enriched rows with incomplete results during a pause.
+        let now = tier3::pause::flags(core.paths());
+        if (media && (paused.blocked("speech") || now.blocked("speech")))
+            || (ocr_version.is_some()
+                && !rapid_ocr::pages(&ex).is_empty()
+                && (paused.blocked("ocr") || now.blocked("ocr")))
+            || ((paused.blocked("search") || now.blocked("search"))
+                && packs::active(core.paths(), packs::find(packs::BGE)?).is_some())
+        {
+            failures += 1;
+            continue;
+        }
         if !full && db.is_current(path, ex.content_hash.hex(), &speech_version)? {
             db.refresh_metadata(path, &ex)?;
             continue;
@@ -134,7 +150,13 @@ pub async fn reindex_cancellable(
                 version = "retry-speech";
             }
         }
+        if media && tier3::pause::flags(core.paths()).blocked("speech") {
+            return Err(AppError::Cancelled);
+        }
         if ocr_version.is_some() && !rapid_ocr::pages(&ex).is_empty() {
+            if tier3::pause::flags(core.paths()).blocked("ocr") {
+                return Err(AppError::Cancelled);
+            }
             progress(i, total, "Ocr");
             if rapid_ocr::enrich(core.paths(), worker, &f.path, &mut ex)
                 .await
@@ -153,6 +175,9 @@ pub async fn reindex_cancellable(
         );
         let category = classify_local(&input, &rules, &habits).category;
         if enc.is_some() {
+            if tier3::pause::flags(core.paths()).blocked("search") {
+                return Err(AppError::Cancelled);
+            }
             progress(i, total, "Embed");
         }
         db.put_transcript(

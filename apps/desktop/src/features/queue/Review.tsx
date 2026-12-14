@@ -1,9 +1,9 @@
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { Dialog } from "@base-ui/react/dialog"
 import { Inbox } from "lucide-react"
 import { Button, ErrorMessage } from "../../components/ui/controls"
 import { errorMessage } from "../../lib/error"
-import { executeBatch, rejectProposals, resolveConflict, reviewQueue } from "../../lib/ipc"
+import { executeBatch, rejectProposals, resolveConflict, reviewQueue, suggestContentName } from "../../lib/ipc"
 import { useDesktopEvent } from "../../lib/events"
 import type { Proposal, ScanResult } from "../../lib/types"
 import { Proposals } from "../rename/Proposals"
@@ -14,9 +14,19 @@ interface ReviewProps {
   skipped?: ScanResult["skipped"]
   onChange: (items: Proposal[]) => void
   disabled?: boolean
+  setReviewBusy?: (busy: boolean) => void
 }
 
-export function Review({ proposals, folder, skipped, onChange, disabled }: ReviewProps) {
+export function Review({ proposals, folder, skipped, onChange, disabled, setReviewBusy }: ReviewProps) {
+  const stop = useRef(false)
+  const [suggesting, setSuggesting] = useState(false)
+  const activeFile = useRef<string | null>(null)
+  const [device, setDevice] = useState("")
+  useDesktopEvent<{ fileId: string; device: string }>("vision:device", event => {
+    if (event.fileId === activeFile.current) setDevice(event.device)
+  })
+  const [outcomes, setOutcomes] = useState<Record<string, string>>({})
+  useEffect(() => () => { stop.current = true; setReviewBusy?.(false) }, [setReviewBusy])
   const [selected, setSelected] = useState(new Set<string>())
   const [editing, setEditing] = useState<Proposal>()
   const [name, setName] = useState("")
@@ -33,10 +43,38 @@ export function Review({ proposals, folder, skipped, onChange, disabled }: Revie
 
   async function run(action: () => Promise<void>) {
     setBusy(true)
+    setReviewBusy?.(true)
     setProgress("")
     setError("")
     setNotice("")
-    try { await action() } catch (err) { setError(errorMessage(err)) } finally { setBusy(false) }
+    try { await action() } catch (err) { setError(errorMessage(err)) } finally { setBusy(false); setReviewBusy?.(false) }
+  }
+
+  function suggest() {
+    void run(async () => {
+      stop.current = false
+      setSuggesting(true)
+      let next = proposals
+      let count = 0
+      try {
+        for (const id of checked) {
+          if (stop.current) break
+          activeFile.current = id
+          setDevice("")
+          setProgress(`Reading file ${++count} of ${checked.length}…`)
+          try {
+            const item = await suggestContentName(id)
+            next = next.map(p => p.fileId === id ? item : p)
+            onChange(next)
+            setOutcomes(prev => ({ ...prev, [id]: "Content suggestion · check before approving" }))
+          } catch (err) {
+            setOutcomes(prev => ({ ...prev, [id]: `Kept preview: ${errorMessage(err)}` }))
+          }
+        }
+        setSelected(new Set())
+        setNotice(`${stop.current ? "Stopped. " : ""}Checked ${count} ${count === 1 ? "file" : "files"}. Select the suggestions you want to approve.`)
+      } finally { activeFile.current = null; setSuggesting(false) }
+    })
   }
 
   function decide(approve: boolean) {
@@ -65,18 +103,21 @@ export function Review({ proposals, folder, skipped, onChange, disabled }: Revie
     })
   }
 
-  return <fieldset disabled={busy || disabled} className="review">
+  return <>
+    {suggesting && <Button onClick={() => { stop.current = true }}>Stop after this file</Button>}
+    <fieldset disabled={busy || disabled} className="review">
     {ids.length > 0 && <div className="review-bar">
       <label className="recursive"><input type="checkbox" checked={all}
         onChange={() => setSelected(new Set(all ? [] : ids))} /> Select all ({ids.length})</label>
+      {setReviewBusy && <Button disabled={!checked.length} onClick={suggest}>Suggest names from content</Button>}
       <Button className="ml-auto" disabled={!checked.length} onClick={() => decide(false)}>Reject selected</Button>
       <Button variant="solid" disabled={!checked.length} onClick={() => decide(true)}>Approve {checked.length} {checked.length === 1 ? "file" : "files"}</Button>
     </div>}
-    {busy && <p role="status">{progress || "Updating suggestions…"}</p>}
+    {busy && <p role="status">{progress || "Updating suggestions…"}{suggesting && device && ` · Using ${device}`}</p>}
     {notice && <p role="status" className="practice-notice">{notice}</p>}
     {error && !editing && <ErrorMessage error={error} />}
     {(ids.length > 0 || skipped?.length || !notice) ? <Proposals folder={folder} proposals={proposals} skipped={skipped}
-      actions={p => <div className="row-actions">
+      outcomes={outcomes} actions={p => <div className="row-actions">
         <input type="checkbox" aria-label={`Select ${p.sourcePath}`} checked={selected.has(p.fileId)}
           onChange={event => {
             const next = new Set(selected)
@@ -106,7 +147,7 @@ export function Review({ proposals, folder, skipped, onChange, disabled }: Revie
         </Dialog.Popup>
       </Dialog.Portal>
     </Dialog.Root>
-  </fieldset>
+  </fieldset></>
 }
 
 export function Queue({ onSettings }: { onSettings: () => void }) {

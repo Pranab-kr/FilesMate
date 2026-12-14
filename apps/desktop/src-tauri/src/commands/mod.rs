@@ -1,6 +1,6 @@
-pub mod assistant;
 pub mod cleanup;
 pub mod insights;
+pub mod media;
 pub mod os_integration;
 pub mod search;
 pub mod workspace;

@@ -12,7 +12,7 @@ function relative(path: string, root: string) {
     ? path.slice(base.length + 1) : path
 }
 
-function ProposalRow({ item, folder, children }: { item: Proposal; folder: string; children?: ReactNode }) {
+function ProposalRow({ item, folder, children, outcome }: { item: Proposal; folder: string; children?: ReactNode; outcome?: string }) {
   const trace = item.decisionTrace
   const [expanded, setExpanded] = useState(false)
   const notes = [...trace.sanitizationNotes, ...trace.validationWarnings,
@@ -33,6 +33,7 @@ function ProposalRow({ item, folder, children }: { item: Proposal; folder: strin
         </span>
         <span className="trace-toggle">Why this name? <ChevronDown size={15} /></span>
       </button>
+      {outcome && <p className="col-span-full text-sm">{outcome}</p>}
       {expanded && <div className="proposal-detail">
         <NameTrace tokens={trace.tokens} />
         {trace.evidence.map((evidence, index) =>
@@ -43,7 +44,8 @@ function ProposalRow({ item, folder, children }: { item: Proposal; folder: strin
   )
 }
 
-export function Proposals({ skipped = [], folder, proposals, actions }: {
+export function Proposals({ skipped = [], folder, proposals, actions, outcomes }: {
+  outcomes?: Record<string, string>
   actions?: (item: Proposal) => ReactNode
   skipped?: ScanResult["skipped"]; folder: string; proposals: Proposal[]
 }) {
@@ -70,7 +72,7 @@ export function Proposals({ skipped = [], folder, proposals, actions }: {
       </details>}
       {!proposals.length && <p className="description">No eligible files found in this folder.</p>}
       <ul>{proposals.slice(start, start + pageSize).map(item =>
-        <ProposalRow item={item} key={item.fileId} folder={folder}>{actions?.(item)}</ProposalRow>)}</ul>
+        <ProposalRow item={item} key={item.fileId} folder={folder} outcome={outcomes?.[item.fileId]}>{actions?.(item)}</ProposalRow>)}</ul>
     </section>
   )
 }

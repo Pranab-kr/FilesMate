@@ -36,6 +36,9 @@ pub async fn page(
     hash: &str,
     page: u32,
 ) -> Result<OcrResult, AppError> {
+    if crate::ai::tier3::pause::flags(paths).blocked("ocr") {
+        return Err(AppError::Cancelled);
+    }
     if hash.len() != 64 || !hash.bytes().all(|b| b.is_ascii_hexdigit()) {
         return Err(AppError::ValidationError("invalid OCR cache key".into()));
     }

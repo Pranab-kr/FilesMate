@@ -1,5 +1,5 @@
 import { invoke } from "@tauri-apps/api/core"
-import type { AnalyzedDocument, AssistantStatus, PdfPreview, Summary } from "./types"
+import type {  AiStatus, PdfPreview } from "./types"
 import { previewSafetyCheck } from "./preview"
 import type {
   AppPingResponse,
@@ -56,7 +56,7 @@ export function pickFolder() {
   return invoke<string | null>("pick_folder", {})
 }
 
-export type ShellRequest = { action: "ask" | "smart-rename" | "organize"; paths: string[] }
+export type ShellRequest = { action: "smart-rename" | "organize"; paths: string[] }
 export const takeShellRequests = () => invoke<ShellRequest[]>("take_shell_requests")
 export const previewShell = (paths: string[], template?: string) =>
   invoke<Proposal[]>("preview_shell_selection", { paths, template })
@@ -133,7 +133,7 @@ export function getHardwareProfile() {
 }
 
 export function listModelPacks() {
-  return invoke<{ packs: ModelPackStatus[] }>("list_model_packs")
+  return invoke<{ packs: ModelPackStatus[]; progress?: Record<string, { packId: string; downloadedBytes: number; totalBytes: number; stage: string }> }>("list_model_packs")
 }
 
 export function downloadModelPack(packId: string) {
@@ -160,6 +160,7 @@ export const resolveConflict = (operationId: string, customName?: string) =>
   })
 export const batchDetails = (batchId: string) => invoke<{ operations: OperationRecord[] }>("get_batch_details", { batchId })
 export const undoBatch = (batchId: string, options?: UndoOptions) => invoke<UndoReport>("undo_batch", { batchId, options })
+export const deleteHistory = (scope: "all" | { batch: string }) => invoke<number>("delete_history", { scope })
 export const undoOperation = (operationId: string, options?: UndoOptions) =>
   invoke<UndoReport>("undo_operation", { operationId, options })
 export const listDirectory = (path: string, sortDesc = false) =>
@@ -176,13 +177,9 @@ export const getSettings = () => invoke<{ settings: Settings }>("get_settings")
 export const updateSettings = (patch: Partial<Settings>) => invoke<{ settings: Settings }>("update_settings", { patch })
 export const workerHealth = () => invoke<WorkerHealth>("get_worker_health")
 export const restartWorker = () => invoke("restart_worker")
-export const assistantStatus = () => invoke<AssistantStatus>("assistant_status")
-export const askFiles = (question: string, scopePaths: string[]) =>
-  invoke<{ requestId: string }>("ask_files_qa", { question, scopePaths })
-export const summarizeFiles = (paths: string[]) => invoke<{ summary: Summary }>("summarize_files", { paths })
-export const analyzeDocument = (path: string, page: number) => invoke<AnalyzedDocument>("analyze_document", { path, page })
-export const parseRule = (prompt: string) =>
-  invoke<{ draftRule: RuleDraft; explanation: string; confidence: number }>("parse_nl_rule", { prompt })
+export const aiStatus = () => invoke<AiStatus>("ai_status")
+export const setAiPaused = (scope: string, paused: boolean) => invoke<void>("set_ai_paused", { scope, paused })
+export const suggestContentName = (fileId: string) => invoke<Proposal>("suggest_content_name", { fileId })
 export const previewPdf = (pdfPath: string) => invoke<PdfPreview>("split_pdf_preview", { pdfPath })
 export const splitPdf = (pdfPath: string, outputDir: string, preview: PdfPreview) =>
   invoke<{ batchId: string; createdPaths: string[] }>("split_pdf_execute", { pdfPath, outputDir, ...preview })

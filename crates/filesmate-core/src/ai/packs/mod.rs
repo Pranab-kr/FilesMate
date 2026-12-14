@@ -18,6 +18,7 @@ pub struct Status {
     pub license: String,
     pub total_bytes: u64,
     pub disk_bytes: u64,
+    pub engine_update_bytes: u64,
     pub status: &'static str,
 }
 #[derive(Serialize, Clone)]
@@ -35,7 +36,7 @@ pub fn find(id: &str) -> Result<&'static Pack, AppError> {
         .find(|p| p.pack_id == id)
         .ok_or_else(|| AppError::ValidationError("unknown model pack".into()))
 }
-fn directory(path: &Path) -> Result<(), AppError> {
+pub(crate) fn directory(path: &Path) -> Result<(), AppError> {
     match fs::create_dir(path) {
         Ok(()) => (),
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => (),
@@ -82,17 +83,18 @@ pub fn active(paths: &AppPaths, pack: &Pack) -> Option<PathBuf> {
 pub fn list(paths: &AppPaths) -> Result<Vec<Status>, AppError> {
     CATALOG
         .iter()
-        // Keep previously downloaded packs available for offline use and removal.
-        .filter(|p| {
-            p.pack_id != super::tier3::LEGACY_TEXT || paths.models_dir.join(&p.pack_id).exists()
-        })
         .map(|p| {
             let root = paths.models_dir.join(&p.pack_id);
             if root.try_exists()? {
                 directory(&root)?;
             }
+            let engine = super::tier3::managed::needed(paths, &p.pack_id);
+            let legacy =
+                engine > 0 && super::tier3::managed::legacy_cpu(paths, &p.pack_id).is_some();
             let status = if let Some(dir) = active(paths, p) {
-                if p.files.iter().all(|a| a.verify(&dir.join(&a.name)).is_ok()) {
+                if (engine == 0 || legacy)
+                    && p.files.iter().all(|a| a.verify(&dir.join(&a.name)).is_ok())
+                {
                     "Ready"
                 } else {
                     "Error"
@@ -104,8 +106,13 @@ pub fn list(paths: &AppPaths) -> Result<Vec<Status>, AppError> {
                 pack_id: p.pack_id.clone(),
                 version: p.version.clone(),
                 license: p.license.clone(),
-                total_bytes: p.files.iter().map(|a| a.bytes).sum(),
+                total_bytes: p.files.iter().map(|a| a.bytes).sum::<u64>() + engine,
                 disk_bytes: usage(&root)?,
+                engine_update_bytes: if legacy && status == "Ready" {
+                    engine
+                } else {
+                    0
+                },
                 status,
             })
         })
@@ -123,7 +130,7 @@ pub fn delete(paths: &AppPaths, id: &str) -> Result<u64, AppError> {
     Ok(bytes)
 }
 
-fn fetch(a: &Artifact, start: u64) -> Result<(bool, Box<dyn Read>), AppError> {
+pub(crate) fn fetch(a: &Artifact, start: u64) -> Result<(bool, Box<dyn Read>), AppError> {
     let agent: ureq::Agent = ureq::Agent::config_builder()
         .https_only(true)
         .timeout_connect(Some(Duration::from_secs(15)))
@@ -155,13 +162,124 @@ fn fetch(a: &Artifact, start: u64) -> Result<(bool, Box<dyn Read>), AppError> {
     Ok((partial, Box::new(response.into_body().into_reader())))
 }
 
+// Only reconnect on transport failures. Disk and verification failures are final.
+pub(crate) fn transfer(
+    artifact: &Artifact,
+    file: &mut fs::File,
+    mut n: u64,
+    cancel: &AtomicBool,
+    mut download: impl FnMut(&Artifact, u64) -> Result<(bool, Box<dyn Read>), AppError>,
+    mut progress: impl FnMut(u64),
+) -> Result<(), AppError> {
+    use std::io::Seek;
+    let mut buf = [0; 65536];
+    for attempt in 0..3 {
+        if cancel.load(Ordering::Acquire) {
+            return Err(AppError::Cancelled);
+        }
+        if attempt > 0 {
+            std::thread::sleep(Duration::from_millis(250 * attempt));
+            if cancel.load(Ordering::Acquire) {
+                return Err(AppError::Cancelled);
+            }
+        }
+        let (append, mut reader) = match download(artifact, n) {
+            Err(AppError::Internal(_)) if attempt < 2 => continue,
+            other => other?,
+        };
+        if !append && n > 0 {
+            file.set_len(0)?;
+            file.rewind()?;
+            n = 0;
+        }
+        loop {
+            if cancel.load(Ordering::Acquire) {
+                return Err(AppError::Cancelled);
+            }
+            let read = match reader.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(read) => read,
+            };
+            n += read as u64;
+            if n > artifact.bytes {
+                return Err(AppError::ValidationError(
+                    "download exceeds pinned size".into(),
+                ));
+            }
+            file.write_all(&buf[..read])?;
+            progress(n);
+            if n == artifact.bytes {
+                return Ok(());
+            }
+        }
+    }
+    Err(AppError::Internal(
+        "Download interrupted after three attempts. Check your connection and retry setup.".into(),
+    ))
+}
+
 pub fn download(
     paths: &AppPaths,
     id: &str,
     cancel: &AtomicBool,
-    progress: impl FnMut(Progress),
+    mut progress: impl FnMut(Progress),
 ) -> Result<(), AppError> {
-    install(paths, find(id)?, cancel, progress, fetch)
+    let p = find(id)?;
+    let extra = super::tier3::managed::needed(paths, id);
+    let total = extra + p.files.iter().map(|a| a.bytes).sum::<u64>();
+    let valid = extra > 0
+        && active(paths, p)
+            .is_some_and(|dir| p.files.iter().all(|a| a.verify(&dir.join(&a.name)).is_ok()));
+    #[cfg(windows)]
+    {
+        use std::os::windows::ffi::OsStrExt;
+        let root = paths
+            .models_dir
+            .as_os_str()
+            .encode_wide()
+            .chain([0])
+            .collect::<Vec<_>>();
+        let mut available = 0;
+        // SAFETY: root is NUL terminated and the output pointer is valid for this call.
+        let ok = unsafe {
+            windows_sys::Win32::Storage::FileSystem::GetDiskFreeSpaceExW(
+                root.as_ptr(),
+                &mut available,
+                std::ptr::null_mut(),
+                std::ptr::null_mut(),
+            )
+        };
+        let required =
+            if valid { 0 } else { total - extra } + if extra > 0 { extra + (160 << 20) } else { 0 };
+        if ok != 0 && available < required {
+            return Err(AppError::ValidationError(format!(
+                "Free at least {} MiB for setup.",
+                required.div_ceil(1 << 20)
+            )));
+        }
+    }
+    super::tier3::managed::ensure(paths, id, cancel, |n| {
+        progress(Progress {
+            pack_id: id,
+            downloaded_bytes: n,
+            total_bytes: if valid { extra } else { total },
+            stage: "Setting up engine",
+        })
+    })?;
+    if valid {
+        return Ok(());
+    }
+    install(
+        paths,
+        p,
+        cancel,
+        |mut event| {
+            event.downloaded_bytes += extra;
+            event.total_bytes = total;
+            progress(event)
+        },
+        fetch,
+    )
 }
 fn install(
     paths: &AppPaths,
@@ -187,11 +305,15 @@ fn install(
     let mut done = 0;
     let result = (|| {
         check()?;
-        if dest.try_exists()? {
+        let exists = dest.try_exists()?;
+        if exists {
             directory(&dest)?;
-            for a in &p.files {
-                a.verify(&dest.join(&a.name))?;
-            }
+        }
+        if exists
+            && p.files
+                .iter()
+                .all(|a| a.verify(&dest.join(&a.name)).is_ok())
+        {
             fs::remove_dir_all(&stage)?;
         } else {
             for a in &p.files {
@@ -208,45 +330,19 @@ fn install(
                     }
                 }
                 if n < a.bytes {
-                    let (append, mut reader) = download(a, n)?;
-                    if !append && n > 0 {
-                        file = tempfile::NamedTempFile::new_in(&stage)?;
-                        n = 0;
-                    }
-                    let mut buf = [0; 65536];
-                    let transfer = (|| {
-                        loop {
-                            check()?;
-                            let read = reader.read(&mut buf)?;
-                            if read == 0 {
-                                break;
-                            }
-                            n += read as u64;
-                            if n > a.bytes {
-                                return Err(AppError::ValidationError(
-                                    "download exceeds pinned size".into(),
-                                ));
-                            }
-                            file.write_all(&buf[..read])?;
+                    let result =
+                        transfer(a, file.as_file_mut(), n, cancel, &mut download, |bytes| {
+                            n = bytes;
                             progress(Progress {
                                 pack_id: &p.pack_id,
                                 downloaded_bytes: done + n,
                                 total_bytes,
                                 stage: "Downloading",
                             });
-                        }
-                        Ok(())
-                    })();
-                    if n <= a.bytes {
-                        file.as_file().sync_all()?;
-                        file.persist(&path).map_err(|e| e.error)?;
-                    }
-                    transfer?;
-                }
-                if n < a.bytes {
-                    return Err(AppError::Internal(
-                        "download interrupted, retry to resume".into(),
-                    ));
+                        });
+                    file.as_file().sync_all()?;
+                    file.persist(&path).map_err(|e| e.error)?;
+                    result?;
                 }
                 progress(Progress {
                     pack_id: &p.pack_id,
@@ -261,7 +357,7 @@ fn install(
                 done += n;
             }
             check()?;
-            fs::rename(&stage, &dest)?;
+            replace_dir(&stage, &dest)?;
         }
         let mut ptr = tempfile::NamedTempFile::new_in(&root)?;
         serde_json::to_writer(&mut ptr, &p.version)?;
@@ -276,9 +372,143 @@ fn install(
     result
 }
 
+pub(crate) fn replace_dir(stage: &Path, dest: &Path) -> Result<(), AppError> {
+    if !dest.try_exists()? {
+        return Ok(fs::rename(stage, dest)?);
+    }
+    directory(dest)?;
+    let backup = tempfile::tempdir_in(dest.parent().unwrap())?;
+    let old = backup.path().join("previous");
+    fs::rename(dest, &old)?;
+    if let Err(e) = fs::rename(stage, dest) {
+        if fs::rename(&old, dest).is_err() {
+            let _ = backup.keep();
+        }
+        return Err(e.into());
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_file_tasks_are_available() {
+        let ids = CATALOG
+            .iter()
+            .map(|p| p.pack_id.as_str())
+            .collect::<Vec<_>>();
+        assert_eq!(ids.len(), 4);
+        for id in [
+            OCR,
+            BGE,
+            super::super::tier3::VISION,
+            super::super::tier3::SPEECH,
+        ] {
+            assert!(ids.contains(&id));
+        }
+    }
+    #[test]
+    fn read_timeout_reconnects_at_last_written_byte() {
+        struct Stall;
+        impl Read for Stall {
+            fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::TimedOut.into())
+            }
+        }
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_override_root(temp.path());
+        paths.ensure_dirs().unwrap();
+        let pack = fixture();
+        let mut requests = Vec::new();
+        install(
+            &paths,
+            &pack,
+            &AtomicBool::new(false),
+            |_| {},
+            |_, offset| {
+                requests.push(offset);
+                match offset {
+                    0 => Ok((false, Box::new((&b"ab"[..]).chain(Stall)))),
+                    2 => Ok((true, Box::new(&b"c"[..]))),
+                    _ => panic!("unexpected offset"),
+                }
+            },
+        )
+        .unwrap();
+        assert_eq!(requests, [0, 2]);
+        assert_eq!(
+            fs::read(active(&paths, &pack).unwrap().join("model")).unwrap(),
+            b"abc"
+        );
+    }
+    #[test]
+    fn failed_update_keeps_working_version() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_override_root(temp.path());
+        paths.ensure_dirs().unwrap();
+        let original = fixture();
+        let cancel = AtomicBool::new(false);
+        install(
+            &paths,
+            &original,
+            &cancel,
+            |_| {},
+            |_, _| Ok((false, Box::new(&b"abc"[..]))),
+        )
+        .unwrap();
+        let mut update = fixture();
+        update.version = "next".into();
+        assert!(
+            install(
+                &paths,
+                &update,
+                &cancel,
+                |_| {},
+                |_, _| Ok((false, Box::new(&b"bad"[..])))
+            )
+            .is_err()
+        );
+        assert!(active(&paths, &update).is_none());
+        assert_eq!(
+            fs::read(active(&paths, &original).unwrap().join("model")).unwrap(),
+            b"abc"
+        );
+    }
+    #[test]
+    fn deleting_vision_leaves_transcription_installed() {
+        use crate::ai::tier3::{SPEECH, VISION};
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_override_root(temp.path());
+        for id in [SPEECH, VISION] {
+            let dir = paths.models_dir.join(id).join("engine-test");
+            fs::create_dir_all(&dir).unwrap();
+            fs::write(dir.join("engine"), b"installed").unwrap();
+        }
+        delete(&paths, VISION).unwrap();
+        assert_eq!(
+            fs::read(paths.models_dir.join(SPEECH).join("engine-test/engine")).unwrap(),
+            b"installed"
+        );
+    }
+    #[test]
+    fn repair_corrupt_install() {
+        let temp = tempfile::tempdir().unwrap();
+        let paths = AppPaths::from_override_root(temp.path());
+        let pack = fixture();
+        let dir = paths.model_pack_dir(OCR, &pack.version);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("model"), b"bad").unwrap();
+        install(
+            &paths,
+            &pack,
+            &AtomicBool::new(false),
+            |_| {},
+            |_, _| Ok((false, Box::new(&b"abc"[..]))),
+        )
+        .unwrap();
+        assert_eq!(fs::read(dir.join("model")).unwrap(), b"abc");
+    }
     fn fixture() -> Pack {
         Pack {
             pack_id: OCR.into(),

@@ -22,6 +22,38 @@ pub const MAX_IMAGE_ALLOC_BYTES: u64 = 128 * 1024 * 1024;
 /// Hard cap on inline thumbnail payload bytes (`64 KiB`) to stay well under the 4 MiB frame cap.
 const MAX_THUMBNAIL_BYTES: usize = 64 * 1024;
 
+// Decode reduced JPEG blocks directly, without allocating the full RGB photo.
+pub fn scaled_jpeg(input: impl std::io::Read) -> Result<DynamicImage, Box<dyn std::error::Error>> {
+    let mut decoder = jpeg_decoder::Decoder::new(input);
+    decoder.set_max_decoding_buffer_size(96 << 20);
+    decoder.read_info()?;
+    let info = decoder.info().ok_or("missing JPEG dimensions")?;
+    if u32::from(info.width.max(info.height)) > MAX_IMAGE_DIM
+        || u64::from(info.width) * u64::from(info.height) > MAX_IMAGE_PIXELS
+    {
+        return Err("JPEG exceeds pixel budget".into());
+    }
+    let (w, h) = decoder.scale(1280, 1280)?;
+    let pixels = decoder.decode()?;
+    let mut image = match info.pixel_format {
+        jpeg_decoder::PixelFormat::RGB24 => DynamicImage::ImageRgb8(
+            image::RgbImage::from_raw(w.into(), h.into(), pixels).ok_or("invalid RGB JPEG")?,
+        ),
+        jpeg_decoder::PixelFormat::L8 => DynamicImage::ImageLuma8(
+            image::GrayImage::from_raw(w.into(), h.into(), pixels)
+                .ok_or("invalid grayscale JPEG")?,
+        ),
+        _ => return Err("unsupported large JPEG color format".into()),
+    };
+    if let Some(o) = decoder
+        .exif_data()
+        .and_then(image::metadata::Orientation::from_exif_chunk)
+    {
+        image.apply_orientation(o);
+    }
+    Ok(image)
+}
+
 #[derive(Debug)]
 pub struct ImageExtraction {
     pub image: ImageMeta,
@@ -136,7 +168,12 @@ pub fn extract_image(
             })?;
         decode_reader.limits(limits);
 
-        match decode_reader.decode() {
+        let decoded = if format == Some(ImageFormat::Jpeg) && total_pixels > 24_000_000 {
+            scaled_jpeg(decode_reader.into_inner())
+        } else {
+            decode_reader.decode().map_err(Into::into)
+        };
+        match decoded {
             Ok(img) => {
                 if options.compute_perceptual_hashes {
                     dhash = Some(compute_dhash_64(&img));

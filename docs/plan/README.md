@@ -1,6 +1,6 @@
 # FilesMate — Engineering Plan & Product Blueprint
 
-> **Privacy-first, 100% local AI file organizer, smart renamer, semantic searcher, and document assistant for Windows and Linux desktops.**
+> **Local file organization, smart renaming, search and PDF tools for Windows and Linux desktops.**
 
 ---
 
@@ -126,26 +126,26 @@ Run `pnpm --dir apps/desktop tauri dev` from the workspace root.
 
 Windows automated coverage includes real filesystem events, the parser, Tauri IPC, journal operations, and UI component tests. A native Windows smoke test opened Queue, File Search and Settings, checked close-to-tray, and approved and undid eight practice files. All eight original paths and SHA-256 hashes matched after undo. Notification actions, Linux X11/Wayland, native scrolling performance and the independent review gate still need validation.
 
-### Phase 5 — Ask FilesMate and split PDFs
+### Phase 5 — Content names, transcription and PDF splitting
 
-**PDF splitting works without a model.** In **Ask FilesMate → Choose PDF**, select an unencrypted PDF (2–256 pages, up to 50 MiB). Check suggested boundaries, add splits or merge adjacent ranges, and edit output names. For image-only scans, installing RapidOCR enables boundary hints on the first 32 pages. Without readable text, add the boundaries manually. **Create PDFs** publishes 2–64 parts beside the original, without annotations or bookmarks. **Undo Ledger → Undo batch** removes unchanged parts only.
+**PDF splitting works without a model.** In **Split PDF → Choose PDF**, select an unencrypted PDF (2–256 pages, up to 50 MiB). Check suggested boundaries, add splits or merge adjacent ranges, and edit output names. For image-only scans, installing RapidOCR enables boundary hints on the first 32 pages. Without readable text, add the boundaries manually. **Create PDFs** publishes 2–64 parts beside the original, without annotations or bookmarks. **Undo Ledger → Undo batch** removes unchanged parts only.
 
 **Smart Rename and keyword search work without any downloads.** Settings recommends **Tier 2** on machines with at least 12,000 MiB RAM. This means RapidOCR (read text in screenshots and scans) and BGE Small (find files by meaning) are a good fit. Both packs run in FilesMate without extra executables. The tier is a hardware recommendation, not a rename quality score.
 
-**Optional assistant features** need the matching pack in Settings and a separate runtime. Install only the runtime you need, including its companion libraries. Set the variables below to the absolute executable path and its trusted 64-hex SHA-256 digest, then quit FilesMate from the tray and reopen it. FilesMate starts the runtime on demand.
+**Settings → AI on this device** installs selected models on request. Windows x64 setup includes verified engines. Existing SmolVLM2 users can select **Add GPU support** and restart from the tray. The 39 MB engine upgrade reuses the verified model. Pause all tasks or pause individual ones. For custom engines and other platforms, set the variables below to the absolute executable path and trusted 64-hex SHA-256 digest, then quit FilesMate from the tray and reopen it.
 
-| Runtime | Executable path variable | Trusted digest variable | Settings → Local model packs |
+| Runtime | Executable path variable | Trusted digest variable | Feature |
 | --- | --- | --- | --- |
-| `llama-server` (llama.cpp) | `FILESMATE_LLAMA_SERVER` | `FILESMATE_LLAMA_SERVER_SHA256` | Qwen 3.5 2B for questions, summaries and rule drafts; SmolVLM for images and scanned pages (8 GB RAM) |
+| `llama-server` (llama.cpp) | `FILESMATE_LLAMA_SERVER` | `FILESMATE_LLAMA_SERVER_SHA256` | SmolVLM for images and scanned pages (8 GB RAM) |
 | `whisper-cli` | `FILESMATE_WHISPER_CLI` | `FILESMATE_WHISPER_CLI_SHA256` | Whisper Base English (4 GB RAM) |
 
-Qwen 3.5 2B (Q4_K_M, 1.28 GB) is preferred. An installed Qwen 2.5 3B pack remains available as a fallback when the new pack is absent. Use a llama.cpp build supporting `--reasoning off`, `--offline`, `--port 0`, `LLAMA_API_KEY`, authentication on `/v1/models`, and strict JSON schemas (tested on Windows x64 CPU with `b13171`). FilesMate checks the listening process, rejects open endpoints, probes authenticated inference, and unloads idle models after five minutes. GPU selection uses the runtime's automatic offload mode with a CPU retry on startup failure. Model revisions and SHA-256 hashes are compiled into the catalog. Downloads start only on explicit request.
+Windows uses llama.cpp `b13171` (Vulkan with CPU fallback) and whisper.cpp `b5907` (CPU). Image analysis prefers a recognized dedicated GPU with at least 2800 MiB free. It suggests a short description of the main subject, not an inventory of objects. Check the result before approval. Each engine belongs to its model. Removing one leaves the other and externally configured installations intact.
 
 1. Index folders in **File Search**. With Whisper configured, indexing also decodes the first 180 seconds of supported audio tracks. Codec support depends on Symphonia; unsupported tracks fall back to metadata. Reindex after installing or removing packs.
-2. **Ask FilesMate** searches all indexed files or the selected scope. Answers are verbatim excerpts with file/page or timestamp citations. An invalid claim rejects the whole answer. Select a citation to inspect the file. **Summarize selection** samples up to 12 indexed passages and labels sampled results. **Analyze image or scan** accepts a single image or scanned PDF page. Summaries and visual fields are suggestions, separate from verified Q&A.
-3. In **Rules → Draft from a description**, review the generated conditions, target folder, and template. Try “Move medical invoices over $100 to Taxes/Medical.” Currency thresholds compare matching currencies only. Drafting never saves a rule or enables automatic moves.
+2. In **Smart Rename**, scan a folder, select files and choose **Suggest names from content**. Document headings, embedded titles and invoice/receipt vendors are read locally. SmolVLM can describe an image or the first page of a scanned PDF. Check the results before selecting files for approval.
+3. For a consistent name pattern, edit **Customize the name template** and press **Preview template** or Enter. Try `Trip_{counter}_{original}.{ext}`. Missing fields are skipped. Review the new names in their original folders.
 
-The automated suite uses a local process fixture for authentication and synthetic evidence for Q&A. For live checks, configure the runtime variables and set `FILESMATE_TEST_MODELS` to an isolated root with `data/models`. Set `FILESMATE_TEST_AUDIO` to an absolute path to a speech fixture and `FILESMATE_TEST_PHRASE` to words in its first three minutes. Run `cargo test -p filesmate-core --features onnx --test assistant -- --ignored`. As with Phase 3, `FILESMATE_TEST_DOWNLOAD=1` explicitly opts into temporary model downloads if no test root is set.
+For live checks set `FILESMATE_TEST_MODELS` to an isolated root with `data/models`, or set `FILESMATE_TEST_DOWNLOAD=1` to download temporary copies. Set `FILESMATE_TEST_IMAGE` to a sample PNG, `FILESMATE_TEST_AUDIO` to a speech fixture and `FILESMATE_TEST_PHRASE` to words in its first three minutes. Run `cargo test -p filesmate-core --test speech --test vision -- --ignored`.
 
 ### Phase 6 — Insights, cleanup and desktop integration
 
@@ -153,7 +153,7 @@ The automated suite uses a local process fixture for authentication and syntheti
 2. **Export CSV** and **Tax Pack ZIP** use the date and folder filters across all currencies, independent of the selected chart bar. Choose a new filename. CSV supports an optional UTF-8 BOM. The ZIP includes `summary.csv`, `manifest.json` and copies grouped by currency and document category. If a receipt changed, reindex it before exporting.
 3. **Clean Up → Choose folder → Analyze folder** scans without changing files. The age setting uses last modification time; installer detection is limited to Downloads. Exact duplicates and similar photos are grouped independently of age. The suggested photo keeper prioritizes resolution, then sharpness. Review the choices and leave at least one unchanged file per group.
 4. **Move to Duplicates** records undoable moves under the selected root. **Review trash** opens a separate confirmation. Restore trashed files from the OS Trash or Recycle Bin, not the Undo Ledger.
-5. In **Settings → File manager menus**, install or remove classic Explorer, Nautilus Scripts, Dolphin or Thunar actions for the current user. Organize and Smart Rename open previews; Ask FilesMate scopes the assistant. Use a native Linux build for host menus. Windows 11 modern menus use the [signed MSIX deployment procedure](../../packaging/windows/README.md).
+5. In **Settings → File manager menus**, install or remove classic Explorer, Nautilus Scripts, Dolphin or Thunar actions for the current user. Organize and Smart Rename open previews. Use a native Linux build for host menus. Windows 11 modern menus use the [signed MSIX deployment procedure](../../packaging/windows/README.md).
 
 The header folder opens on hover or keyboard focus and returns to Overview on activation. The workspace scrolls inside a fixed frame. **Reduce motion** disables the folder, panel, chart and dialog animations. The initial setting follows the OS.
 

@@ -137,13 +137,13 @@ Use Samples as your test folder. For a fresh copy run the generator with a new p
 1. Smart Rename: scan Samples with subfolders. Compare both screenshots and the camera photo.
    Preview both Tricky notes with the same name template. Check distinct names. Skip unfinished.part.
 2. Approve one change. Use Undo Ledger to restore it. Try Safety Inspector on Samples.
-3. File Search: index Samples. Search Juniper, marina and greenhouse. Ask when Juniper launches
-   with Qwen enabled (Thursday at 10 AM). Try summarizing the notes.
+3. File Search: index Samples. Search Juniper, marina and greenhouse.
+   In Smart Rename, select a picture and try Suggest names from content after setting up SmolVLM.
 4. Insights: filter to Bills, March 2026. Expect USD 1511.50, EUR 18.50, INR 123456.78.
    Save the CSV and tax ZIP in Exports, outside Samples.
 5. Clean Up: scan Samples, age 90 days, size 1 MiB. Look for three identical text files,
    two similar sailboat images and old-records.csv. Keep one original. Undo duplicate moves.
-6. Ask FilesMate: split Work/bundle.pdf after page 2. Check both parts and undo.
+6. Split PDF: split Work/bundle.pdf after page 2. Check both parts and undo.
 7. Enable RapidOCR and reindex for scanned receipts. With SmolVLM inspect scan_9001.png.
    With English transcription enabled, reindex Recordings and search for lighthouse.
 8. Settings: watch Inbox in Review only. Copy in a sample, check Queue, reject it, then

@@ -3,7 +3,7 @@ import { Dialog } from "@base-ui/react/dialog"
 import { ArrowDown, ArrowUp, ListFilter, Trash2, X } from "lucide-react"
 import { Button, ErrorMessage } from "../../components/ui/controls"
 import { errorMessage } from "../../lib/error"
-import { deleteRule, listRules, parseRule, reorderRules, saveRule, testRule } from "../../lib/ipc"
+import { deleteRule, listRules, reorderRules, saveRule, testRule } from "../../lib/ipc"
 import type { FileCategory, Proposal, Rule, RuleDraft } from "../../lib/types"
 import { Proposals } from "./Proposals"
 
@@ -43,8 +43,6 @@ function RuleEditor({ folder, onChange }: RulesProps) {
   const [destination, setDestination] = useState("")
   const [template, setTemplate] = useState("")
   const [autoApply, setAutoApply] = useState(false)
-  const [prompt, setPrompt] = useState("")
-  const [explanation, setExplanation] = useState("")
   const [category, setCategory] = useState<FileCategory>()
   const [amount, setAmount] = useState("")
   const extIn = extensions.split(",").map(ext => ext.trim().replace(/^\./, "").toLowerCase()).filter(Boolean)
@@ -55,19 +53,6 @@ function RuleEditor({ folder, onChange }: RulesProps) {
     action: { targetFolderTemplate: destination.trim(), renameTemplate: template.trim() || null, autoApply },
   }
   const valid = !!(draft.name && destination.trim() && (extIn.length || phrase.trim() || amount.trim() || category))
-  async function generate() {
-    const { draftRule, explanation } = await parseRule(prompt)
-    setMatches(undefined)
-    setName(draftRule.name)
-    setExtensions(draftRule.conditions.extIn.join(", "))
-    setPhrase(draftRule.conditions.textContainsAny[0] ?? "")
-    setCategory(draftRule.conditions.categoryIs ?? undefined)
-    setAmount(draftRule.conditions.amountOver ?? "")
-    setDestination(draftRule.action.targetFolderTemplate)
-    setTemplate(draftRule.action.renameTemplate ?? "")
-    setAutoApply(false)
-    setExplanation(explanation)
-  }
 
   useEffect(() => {
     let active = true
@@ -118,8 +103,6 @@ function RuleEditor({ folder, onChange }: RulesProps) {
     setAutoApply(false)
     setCategory(undefined)
     setAmount("")
-    setExplanation("")
-    setPrompt("")
     setRules((await listRules()).rules)
   }
 
@@ -149,16 +132,6 @@ function RuleEditor({ folder, onChange }: RulesProps) {
           </>}
         </li>)}
       </ol>
-      <details className="mt-4">
-        <summary>Draft from a description</summary>
-        <p>Requires Qwen and llama-server. Review the conditions before saving.</p>
-        <div className="filters flow">
-          <input className="grow" value={prompt} aria-label="Rule description" placeholder="Medical invoices over $100 to Taxes/Medical"
-            onChange={e => setPrompt(e.target.value)} />
-          <Button disabled={!prompt.trim()} onClick={() => void run(generate)}>Draft rule</Button>
-        </div>
-        {explanation && <p>{explanation}</p>}
-      </details>
       <form className="rule-form" onChange={() => setMatches(undefined)}
         onSubmit={event => {
           event.preventDefault()

@@ -74,26 +74,29 @@ impl Whisper {
         path: &Path,
         hash: &str,
     ) -> Result<Vec<Segment>, AppError> {
-        let dir = tempfile::tempdir_in(&paths.cache_dir)?;
-        worker.decode_audio(path, hash, dir.path()).await?;
-        let mut cmd = Command::new(&self.exe);
-        cmd.current_dir(dir.path())
-            .arg("-m")
-            .arg(&self.model)
-            .args(["-f", "audio.wav", "-oj", "-of", "speech", "-l", "en", "-np"])
-            .stderr(Stdio::null());
-        let mut process = Process::spawn(cmd, 2 << 30)?;
-        let result = tokio::time::timeout(Duration::from_secs(300), process.child.wait())
-            .await
-            .map_err(|_| AppError::WorkerTimeout("Speech recognition".into()))??;
-        process.guard.mark_exited();
-        if !result.success() {
-            return Err(AppError::WorkerCrashed("Local transcription failed".into()));
-        }
-        let mut bytes = Vec::new();
-        filesmate_worker_api::input::open(&dir.path().join("speech.json"))?
-            .take(2 << 20)
-            .read_to_end(&mut bytes)?;
-        parse(&bytes)
+        super::pause::run(paths, "speech", async {
+            let dir = tempfile::tempdir_in(&paths.cache_dir)?;
+            worker.decode_audio(path, hash, dir.path()).await?;
+            let mut cmd = Command::new(&self.exe);
+            cmd.current_dir(dir.path())
+                .arg("-m")
+                .arg(&self.model)
+                .args(["-f", "audio.wav", "-oj", "-of", "speech", "-l", "en", "-np"])
+                .stderr(Stdio::null());
+            let mut process = Process::spawn(cmd, 2 << 30)?;
+            let result = tokio::time::timeout(Duration::from_secs(300), process.child.wait())
+                .await
+                .map_err(|_| AppError::WorkerTimeout("Speech recognition".into()))??;
+            process.guard.mark_exited();
+            if !result.success() {
+                return Err(AppError::WorkerCrashed("Local transcription failed".into()));
+            }
+            let mut bytes = Vec::new();
+            filesmate_worker_api::input::open(&dir.path().join("speech.json"))?
+                .take(2 << 20)
+                .read_to_end(&mut bytes)?;
+            parse(&bytes)
+        })
+        .await
     }
 }

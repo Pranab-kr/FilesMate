@@ -7,10 +7,9 @@ use serde::Serialize;
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-const ACTIONS: [(&str, &str); 3] = [
+const ACTIONS: [(&str, &str); 2] = [
     ("organize", "Organize with FilesMate"),
     ("smart-rename", "Smart Rename"),
-    ("ask", "Ask FilesMate"),
 ];
 
 #[derive(Serialize)]
@@ -71,7 +70,7 @@ mod tests {
             ]
         };
         assert_eq!(
-            parse(args("--ask")).unwrap().paths,
+            parse(args("--smart-rename")).unwrap().paths,
             [file.clone(), root.clone()]
         );
         assert!(parse(args("--delete")).is_none());

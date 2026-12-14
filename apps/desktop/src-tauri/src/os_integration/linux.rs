@@ -88,6 +88,13 @@ fn apply(manager: &str, enabled: bool, data: &Path, config: &Path, exe: &str) ->
     let quoted = format!("'{}'", exe.replace('\'', "'\\''"));
     match manager {
         "nautilus" => {
+            let retired = data.join("nautilus/scripts/FilesMate/Ask FilesMate");
+            let expected = include_str!("../../../../../packaging/linux/nautilus.sh.in")
+                .replace("@ACTION@", "ask")
+                .replace("@EXE@", &quoted);
+            if !retired.is_symlink() && fs::read_to_string(&retired).is_ok_and(|s| s == expected) {
+                fs::remove_file(retired)?;
+            }
             for (key, label) in super::ACTIONS {
                 let script = include_str!("../../../../../packaging/linux/nautilus.sh.in")
                     .replace("@ACTION@", key)
@@ -191,10 +198,13 @@ mod tests {
             let path = root.join(match manager {
                 "thunar" => "Thunar/uca.xml",
                 "dolphin" => "kio/servicemenus/filesmate.desktop",
-                _ => "nautilus/scripts/FilesMate/Ask FilesMate",
+                _ => "nautilus/scripts/FilesMate/Smart Rename",
             });
             assert_eq!(
-                fs::read_to_string(&path).unwrap().matches("--ask").count(),
+                fs::read_to_string(&path)
+                    .unwrap()
+                    .matches("--smart-rename")
+                    .count(),
                 1
             );
             change(false);

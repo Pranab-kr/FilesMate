@@ -15,7 +15,7 @@ use filesmate_core::extract::WorkerPool;
 pub struct AppState {
     cleanup: std::sync::Mutex<Option<Arc<filesmate_core::insights::cleanup::Scan>>>,
     shell: std::sync::Mutex<Vec<os_integration::Request>>,
-    assistant: filesmate_core::ai::tier3::Assistant,
+    media: filesmate_core::ai::tier3::Vision,
     workspace: Arc<std::sync::Mutex<events::Workspace>>,
     jobs: Arc<commands::search::Jobs>,
     core: Arc<FilesMateCore>,
@@ -27,7 +27,7 @@ impl AppState {
         Self {
             cleanup: Default::default(),
             shell: Default::default(),
-            assistant: Default::default(),
+            media: Default::default(),
             workspace: Arc::new(std::sync::Mutex::new(events::Workspace::open(&core))),
             core,
             worker,
@@ -105,9 +105,11 @@ fn handlers<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> 
         commands::workspace::get_file_inspector,
         commands::workspace::get_batch_details,
         commands::workspace::undo_batch,
+        commands::workspace::delete_history,
         commands::workspace::undo_operation,
         commands::workspace::execute_batch,
         commands::workspace::resolve_conflict,
+        commands::workspace::suggest_content_name,
         commands::workspace::list_review_queue,
         commands::workspace::reject_proposals,
         commands::workspace::list_watched_folders,
@@ -117,13 +119,10 @@ fn handlers<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builder<R> 
         commands::workspace::set_watcher_paused,
         commands::workspace::get_settings,
         commands::workspace::update_settings,
-        commands::assistant::assistant_status,
-        commands::assistant::ask_files_qa,
-        commands::assistant::summarize_files,
-        commands::assistant::analyze_document,
-        commands::assistant::parse_nl_rule,
-        commands::assistant::split_pdf_preview,
-        commands::assistant::split_pdf_execute,
+        commands::media::ai_status,
+        commands::media::set_ai_paused,
+        commands::media::split_pdf_preview,
+        commands::media::split_pdf_execute,
         commands::insights::get_spending_insights,
         commands::insights::pick_export_path,
         commands::insights::export_receipts_csv,
@@ -486,6 +485,37 @@ mod tests {
         for p in &renamed.previews {
             assert!(!p.decision_trace.tokens.is_empty());
         }
+        let sample = std::path::Path::new(&practice.folder_path).join("raw.TXT");
+        std::fs::write(&sample, "# Garden planning notes\n").unwrap();
+        let previews: PreviewRenameResponse = invoke_json(
+            &main_window,
+            "preview_rename",
+            serde_json::json!({"paths":[sample],"template":"Updated_{original}.{ext}"}),
+        );
+        let p = &previews.previews[0];
+        assert!(p.proposed_dest_path.ends_with("Updated_raw.TXT"));
+        let updated: filesmate_core::domain::Proposal = invoke_json(
+            &main_window,
+            "suggest_content_name",
+            serde_json::json!({"fileId":p.file_id}),
+        );
+        assert_eq!(
+            std::path::Path::new(&updated.proposed_dest_path),
+            sample.with_file_name("Garden planning notes.TXT")
+        );
+        assert!(sample.exists());
+        std::fs::write(&sample, "# Changed document").unwrap();
+        assert!(
+            tauri::test::get_ipc_response(
+                &main_window,
+                invoke_request(
+                    "suggest_content_name",
+                    serde_json::json!({"fileId":p.file_id})
+                )
+            )
+            .is_err()
+        );
+        std::fs::remove_file(sample).unwrap();
 
         // 5. test_rule_against_folder (returns matches: Proposal[])
         let tested: TestRuleAgainstFolderResponse = invoke_json(
@@ -682,7 +712,6 @@ mod tests {
         for id in [
             "rapidocr",
             "bge-small-en-v1.5",
-            "qwen3.5-2b",
             "smolvlm",
             "whisper-base-en-q5",
         ] {
@@ -694,24 +723,9 @@ mod tests {
                     .any(|p| p["packId"] == id && p["status"] == "NotInstalled")
             );
         }
-        let status = invoke("assistant_status", json!({}));
-        assert_eq!(status["textReady"], false);
+        let status = invoke("ai_status", json!({}));
+        assert_eq!(packs["packs"].as_array().unwrap().len(), 4);
         assert_eq!(status["speechReady"], false);
-        let (answer_tx, answer_rx) = std::sync::mpsc::channel();
-        window.listen("qa:completed", move |event| {
-            let _ = answer_tx.send(serde_json::from_str::<Value>(event.payload()).unwrap());
-        });
-        let request = invoke(
-            "ask_files_qa",
-            json!({"question":"Which flight leaves on Friday?"}),
-        );
-        let refusal = answer_rx
-            .recv_timeout(std::time::Duration::from_secs(5))
-            .unwrap();
-        assert_eq!(
-            refusal,
-            json!({"requestId":request["requestId"],"grounded":false,"citations":[],"answer":"Not in these files."})
-        );
         assert_eq!(packs["packs"][0]["status"], "NotInstalled");
         assert!(
             invoke("get_hardware_profile", json!({}))["cpuCores"]
@@ -797,11 +811,14 @@ mod tests {
         let first = search("groceries");
         assert_eq!(first["semanticAvailable"], false);
         assert_eq!(first["hits"].as_array().unwrap().len(), 1);
+        invoke("set_ai_paused", json!({"scope":"all","paused":true}));
+        assert_eq!(invoke("ai_status", json!({}))["paused"]["all"], true);
         run();
         assert_eq!(
             search("groceries")["hits"][0]["chunkId"],
             first["hits"][0]["chunkId"]
         );
+        invoke("set_ai_paused", json!({"scope":"all","paused":false}));
         fs::write(&file, "stationery").unwrap();
         run();
         assert!(search("groceries")["hits"].as_array().unwrap().is_empty());
@@ -849,6 +866,36 @@ mod tests {
         let scan = call("scan_folder", json!({"folderPath":root,"recursive":true}));
         let proposals = scan["proposals"].as_array().unwrap();
         assert!(proposals.len() >= 25, "{}", scan["skipped"]);
+        let paths = proposals
+            .iter()
+            .map(|p| &p["sourcePath"])
+            .collect::<Vec<_>>();
+        for template in [
+            "{date}_{time}_{vendor}_{doc_type}_{camera}_{subject}.{ext}",
+            "Edited_{counter}_{original}.{ext}",
+        ] {
+            let names = call("preview_rename", json!({"paths":paths,"template":template}));
+            let names = names["previews"].as_array().unwrap();
+            assert_eq!(names.len(), paths.len());
+            for item in names {
+                let source = std::path::Path::new(item["sourcePath"].as_str().unwrap());
+                let target = std::path::Path::new(item["proposedDestPath"].as_str().unwrap());
+                assert_eq!(source.parent(), target.parent());
+                assert_eq!(source.extension(), target.extension());
+                assert!(source.exists());
+                if template.starts_with("Edited") {
+                    assert!(
+                        target
+                            .file_name()
+                            .unwrap()
+                            .to_str()
+                            .unwrap()
+                            .starts_with("Edited_"),
+                        "{target:?}"
+                    );
+                }
+            }
+        }
         assert!(
             !proposals
                 .iter()
@@ -952,6 +999,60 @@ mod tests {
             fs::read(copy).unwrap(),
             fs::read(root.join("Cleanup/original.txt")).unwrap()
         );
+    }
+
+    #[test]
+    fn content_names_resolve_duplicates_then_approve_and_undo() {
+        use serde_json::{Value, json};
+        let temp = tempfile::Builder::new()
+            .prefix("filesmate_names_")
+            .tempdir()
+            .unwrap();
+        let app = build_mock_app(test_core(&temp));
+        let window = app.get_webview_window("main").unwrap_or_else(|| {
+            WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+                .build()
+                .unwrap()
+        });
+        let call = |cmd: &str, args: Value| invoke_json::<Value>(&window, cmd, args);
+        let root = temp.path().join("home").join("Downloads");
+        let files = [root.join("one.txt"), root.join("two.txt")];
+        for (i, path) in files.iter().enumerate() {
+            fs::write(path, format!("# Garden planning notes\nPart {i}")).unwrap();
+        }
+        let preview = call(
+            "preview_rename",
+            json!({"paths":files,"template":"new_{counter}.{ext}"}),
+        );
+        let mut ids = Vec::new();
+        let mut names = std::collections::HashSet::new();
+        for p in preview["previews"].as_array().unwrap() {
+            let id = p["fileId"].clone();
+            let update = call("suggest_content_name", json!({"fileId":id}));
+            let path = std::path::PathBuf::from(update["proposedDestPath"].as_str().unwrap());
+            assert_eq!(path.parent(), Some(root.as_path()));
+            assert_eq!(path.extension().unwrap(), "txt");
+            assert!(!path.exists());
+            assert!(names.insert(path));
+            ids.push(id);
+        }
+        assert_eq!(ids.len(), 2);
+        assert!(files.iter().all(|p| p.exists()));
+        let result = call("execute_batch", json!({"items":ids}));
+        assert_eq!(result["succeeded"].as_array().unwrap().len(), 2, "{result}");
+        assert!(names.iter().all(|p| p.exists()));
+        call("undo_batch", json!({"batchId":result["batchId"]}));
+        assert!(files.iter().all(|p| p.exists()));
+        assert!(names.iter().all(|p| !p.exists()));
+        assert_eq!(
+            call(
+                "delete_history",
+                json!({"scope":{"batch":result["batchId"]}})
+            ),
+            1
+        );
+        assert_eq!(call("delete_history", json!({"scope":"all"})), 0);
+        assert!(files.iter().all(|p| p.exists()));
     }
 
     #[test]
@@ -1163,9 +1264,11 @@ mod tests {
             ("get_file_inspector", serde_json::json!({})),
             ("get_batch_details", serde_json::json!({})),
             ("undo_batch", serde_json::json!({})),
+            ("delete_history", serde_json::json!({"scope":"all"})),
             ("undo_operation", serde_json::json!({})),
             ("execute_batch", serde_json::json!({})),
             ("resolve_conflict", serde_json::json!({})),
+            ("suggest_content_name", serde_json::json!({})),
             ("list_review_queue", serde_json::json!({})),
             ("reject_proposals", serde_json::json!({})),
             ("list_watched_folders", serde_json::json!({})),
@@ -1175,11 +1278,8 @@ mod tests {
             ("set_watcher_paused", serde_json::json!({})),
             ("get_settings", serde_json::json!({})),
             ("update_settings", serde_json::json!({})),
-            ("assistant_status", serde_json::json!({})),
-            ("ask_files_qa", serde_json::json!({})),
-            ("summarize_files", serde_json::json!({})),
-            ("analyze_document", serde_json::json!({})),
-            ("parse_nl_rule", serde_json::json!({})),
+            ("ai_status", serde_json::json!({})),
+            ("set_ai_paused", serde_json::json!({})),
             ("split_pdf_preview", serde_json::json!({})),
             ("split_pdf_execute", serde_json::json!({})),
             ("get_spending_insights", serde_json::json!({})),

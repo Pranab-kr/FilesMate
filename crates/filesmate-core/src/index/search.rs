@@ -56,18 +56,6 @@ impl IndexStore {
         limit: usize,
         embedder: Option<&mut dyn Embedder>,
     ) -> Result<SearchResponse, AppError> {
-        self.rank(query, mode, filters, limit, embedder, false)
-    }
-
-    pub(super) fn rank(
-        &self,
-        query: &str,
-        mode: SearchMode,
-        filters: &SearchFilters,
-        limit: usize,
-        embedder: Option<&mut dyn Embedder>,
-        qa: bool,
-    ) -> Result<SearchResponse, AppError> {
         let start = Instant::now();
         let q = query.trim();
         if q.is_empty() || q.len() > 2048 {
@@ -180,7 +168,7 @@ impl IndexStore {
                 .take(32)
                 .map(|s| format!("\"{s}\""))
                 .collect::<Vec<_>>()
-                .join(if qa { " OR " } else { " AND " });
+                .join(" AND ");
             if !expr.is_empty() {
                 let mut ranked = Vec::new();
                 for (table, join, weight) in [
@@ -246,9 +234,7 @@ impl IndexStore {
                         .unwrap_or(FileCategory::Other),
                     char_offset: r.get(4)?,
                     page_number: r.get(5)?,
-                    snippet: if qa {
-                        r.get(6)?
-                    } else if s.is_empty() {
+                    snippet: if s.is_empty() {
                         r.get::<_, String>(6)?.chars().take(240).collect()
                     } else {
                         s
@@ -259,7 +245,7 @@ impl IndexStore {
                     chunk_id: id,
                 })
             })?;
-            if qa || seen.insert(hit.item_id.clone()) {
+            if seen.insert(hit.item_id.clone()) {
                 hits.push(hit);
             }
             if hits.len() >= limit.clamp(1, 60) {

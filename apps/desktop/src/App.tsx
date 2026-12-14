@@ -6,7 +6,7 @@ import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { Tooltip } from "@base-ui/react/tooltip"
 import {
   BookOpen, ChartNoAxesCombined, Brush, FilePenLine, FolderOpen, FolderSearch,
-  LockKeyhole, Moon, ShieldCheck, Sparkles, Sun, Inbox, Settings2, X,
+  LockKeyhole, Moon, ShieldCheck, Scissors, Sun, Inbox, Settings2, X,
 } from "lucide-react"
 import { Button, Hint, Toggle } from "./components/ui/controls"
 import { Settings } from "./features/settings/Settings"
@@ -23,7 +23,7 @@ import { Ledger } from "./features/history/Ledger"
 import { SmartRename } from "./features/rename/SmartRename"
 import { ImagesBadge } from "./components/ui/images-badge"
 
-const Assistant = lazy(() => import("./features/qa/Assistant").then(module => ({ default: module.Assistant })))
+import { PdfSplit } from "./features/pdf-split/PdfSplit"
 const Insights = lazy(() => import("./features/insights/Insights"))
 const Cleanup = lazy(() => import("./features/cleanup/Cleanup"))
 
@@ -35,7 +35,7 @@ const views = [
   { id: "queue", label: "Queue", Icon: Inbox },
   { id: "search", label: "File Search", Icon: FolderSearch },
   { id: "settings", label: "Settings", Icon: Settings2 },
-  { id: "assistant", label: "Ask FilesMate", Icon: Sparkles },
+  { id: "pdf", label: "Split PDF", Icon: Scissors },
   { id: "insights", label: "Insights", Icon: ChartNoAxesCombined },
   { id: "cleanup", label: "Clean Up", Icon: Brush },
 ] as const
@@ -95,7 +95,6 @@ export default function App() {
   const [report, setReport] = useState<UndoReport>()
   const [practice, setPractice] = useState(false)
   const [shell, setShell] = useState<ShellRequest>()
-  const [selection, setSelection] = useState<string[]>()
   useEffect(() => {
     if (engine.preview) return
     let live = true
@@ -109,8 +108,8 @@ export default function App() {
         const last = requests.at(-1)
         if (!last) return
         const paths = [...new Set(requests.filter(r => r.action === last.action).flatMap(r => r.paths))]
-        if (last.action === "ask") { setSelection(paths); setView("assistant") }
-        else { setShell({ action: last.action, paths }); setView("rename") }
+        setShell({ action: last.action, paths })
+        setView("rename")
       }).catch(() => undefined), 180)
     }
     const subscription = listen("shell:pending", drain, { target: "main" }).then(stop => {
@@ -132,7 +131,7 @@ export default function App() {
   useEffect(() => {
     if (view !== "ledger") setReport(undefined)
     if (view !== "rename") setPractice(false)
-    if (view === "settings" || view === "search" || view === "assistant") setVisited(previous => new Set(previous).add(view))
+    if (view === "settings" || view === "search") setVisited(previous => new Set(previous).add(view))
   }, [view])
 
   function focusTab(position: number) {
@@ -188,19 +187,14 @@ export default function App() {
                 <SafetyInspector expanded={!overview} onOpen={() => focusTab(1)} />}
               {(overview || view === "ledger") &&
                 <Ledger key={view} expanded={!overview} onOpen={() => focusTab(2)} trayReport={report} />}
-              <SmartRename active={view === "rename"} preview={engine.preview} practice={practice} shell={shell} />
+              <SmartRename active={view === "rename"} preview={engine.preview} practice={practice} shell={shell} onSettings={() => focusTab(6)} />
               {engine.preview && index > 3 && <section className="tool expanded">
                 <h1>{views[index]?.label}</h1><p className="description">Open FilesMate on desktop to use local files and settings.</p>
               </section>}
               {!engine.preview && view === "queue" && <Queue onSettings={() => focusTab(6)} />}
               {!engine.preview && (view === "search" || visited.has("search")) && <div hidden={view !== "search"}><Search /></div>}
               {!engine.preview && (view === "settings" || visited.has("settings")) && <div hidden={view !== "settings"}><Settings /></div>}
-              {!engine.preview && (view === "assistant" || visited.has("assistant")) &&
-                <div hidden={view !== "assistant"}>
-                  <Suspense fallback={<p role="status">Opening Ask FilesMate…</p>}>
-                    <Assistant selection={selection} onSettings={() => focusTab(6)} onLedger={() => focusTab(2)} />
-                  </Suspense>
-                </div>}
+              {!engine.preview && view === "pdf" && <section className="tool expanded"><PdfSplit onLedger={() => focusTab(2)} /></section>}
               {!engine.preview && <Suspense fallback={<p role="status">Opening workspace…</p>}>
                 {view === "insights" && <Insights onSearch={() => focusTab(5)} />}
                 {view === "cleanup" && <Cleanup onLedger={() => focusTab(2)} />}

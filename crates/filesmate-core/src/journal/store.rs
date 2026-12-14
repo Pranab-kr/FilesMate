@@ -1926,6 +1926,27 @@ impl MoveJournal {
         undo::undo_operation(&conn, &self.safety, &self.move_config, op_id, options)
     }
 
+    pub fn delete_history(&self, batch_id: Option<BatchId>) -> Result<usize, AppError> {
+        // Serialize with execute/undo. The FK cascades remove only journal rows.
+        let conn = self.lock_conn()?;
+        let count = conn.execute(
+            "DELETE FROM batches
+             WHERE (?1 IS NULL OR batch_id = ?1)
+               AND status IN ('completed','undone') AND review_ops = 0
+               AND NOT EXISTS (
+                   SELECT 1 FROM journal_ops o WHERE o.batch_id = batches.batch_id
+                   AND o.status NOT IN ('committed','undone')
+               )",
+            params![batch_id.map(|id| id.to_string())],
+        )?;
+        if batch_id.is_some() && count == 0 {
+            return Err(AppError::ValidationError(
+                "Batch unavailable or still needs attention. Refresh the ledger.".into(),
+            ));
+        }
+        Ok(count)
+    }
+
     pub fn list_history_batches(
         &self,
         limit: u32,

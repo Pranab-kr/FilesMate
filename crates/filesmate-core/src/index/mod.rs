@@ -1,5 +1,4 @@
 //! Rebuildable search database. No connection, migrations or locks shared with the move journal.
-mod evidence;
 pub mod jobs;
 mod search;
 pub use search::{SearchFilters, SearchHit, SearchMode, SearchResponse};

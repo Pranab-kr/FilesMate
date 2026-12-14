@@ -16,6 +16,7 @@ encoding_rs = "0.8"
 flate2 = "1"
 image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
 infer = "0.22"
+jpeg-decoder = { version = "0.3.2", default-features = false }
 kamadak-exif = "0.6"
 lopdf = { version = "0.35", default-features = false, features = ["nom_parser"] }
 quick-xml = "0.42"

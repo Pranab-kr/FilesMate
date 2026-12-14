@@ -99,14 +99,14 @@ describe("FilesMate desktop", () => {
     const user = userEvent.setup()
     const segments = [{ startPage: 1, endPage: 3, outputFilename: "scan-01.pdf" }]
     const invoke = native({
-      assistant_status: () => ({ textReady: false, speechReady: false, totalRamMb: 4096 }),
       pick_files: () => ["/docs/scan.pdf"],
       split_pdf_preview: () => ({ sourceHash: "hash", pageCount: 3, segments }),
       split_pdf_execute: () => ({ batchId: "b1", createdPaths: ["/docs/scan-01.pdf", "/docs/scan-02.pdf"] }),
     })
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Ask FilesMate" }))
-    expect(await screen.findByText(/8 GB/)).toBeInTheDocument()
+    expect(screen.queryByRole("tab", { name: "Ask FilesMate" })).toBeNull()
+    await user.click(screen.getByRole("tab", { name: "Split PDF" }))
+    expect(await screen.findByText("Split a PDF")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Choose PDF" }))
     await user.click(await screen.findByRole("button", { name: "Add split" }))
     expect(invoke.mock.calls.some(([cmd]) => ["split_pdf_execute", "download_model_pack"].includes(cmd))).toBe(false)
@@ -165,6 +165,25 @@ describe("FilesMate desktop", () => {
     expect(screen.queryByRole("button", { name: "Restore modified file" })).toBeNull()
   })
 
+  it("confirms single and bulk history deletion separately without undoing files", async () => {
+    const invoke = native({ get_batch_details: () => ({ operations: [] }), delete_history: () => 1 })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole("tab", { name: "Undo Ledger" }))
+    await user.click(await screen.findByRole("button", { name: /Downloads/ }))
+    await user.click(await screen.findByRole("button", { name: "Delete history" }))
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Files stay in place")
+    await user.click(screen.getByRole("button", { name: "Cancel" }))
+    expect(invoke.mock.calls.some(([name]) => name === "delete_history")).toBe(false)
+    await user.click(await screen.findByRole("button", { name: "Delete history" }))
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }))
+    expect(invoke).toHaveBeenCalledWith("delete_history", { scope: { batch: batch.batchId } })
+    await user.click(await screen.findByRole("button", { name: "Clear history" }))
+    await user.click(await screen.findByRole("button", { name: "Delete permanently" }))
+    expect(invoke).toHaveBeenCalledWith("delete_history", { scope: "all" })
+    expect(invoke.mock.calls.some(([name]) => name.startsWith("undo_"))).toBe(false)
+  })
+
   it("requires an explicit choice to restore an occupied path and retries only that operation", async () => {
     const op = { opId: "op1", opKind: "move_rename", status: "committed", sourcePath: "/first", destPath: "/last" }
     const invoke = native({
@@ -215,7 +234,9 @@ describe("FilesMate desktop", () => {
       get_settings: () => ({ settings: { defaultSettleMs: 2000, minimizeToTray: true } }),
       get_worker_health: () => ({ status: "Healthy", restarts: 0, quarantinedCount: 0 }),
       get_hardware_profile: () => ({ cpuCores: 8, totalRamMb: 16000, recommendedTier: 2 }),
-      assistant_status: () => ({ llamaConfigured: false, whisperConfigured: false }),
+      ai_status: () => ({ paused: { all: false } }),
+      set_ai_paused: () => ({}),
+      download_model_pack: () => ({ downloadJobId: "1" }),
       list_model_packs: () => ({ packs: [{ packId: "rapidocr", version: "1", totalBytes: 100, diskBytes: 0 }] }),
       pick_folder: () => "/inbox", add_watched_folder: () => ({}),
     })
@@ -224,10 +245,40 @@ describe("FilesMate desktop", () => {
     await user.click(screen.getByRole("tab", { name: "Settings" }))
     expect(await screen.findByText(/Scanned text · RapidOCR/)).toBeVisible()
     expect(await screen.findByText(/Tier 2.*OCR and semantic search/)).toBeVisible()
-    expect(await screen.findByText(/llama-server.*not configured/i)).toBeVisible()
+    expect(await screen.findByRole("button", { name: "Pause AI" })).toBeVisible()
+    expect(screen.getByRole("button", { name: /Set up/ })).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Watch folder" }))
     expect(invoke).toHaveBeenCalledWith("add_watched_folder", { folderPath: "/inbox", mode: "queueOnly", settleMs: 2000 })
     expect(invoke.mock.calls.some(([name]) => name === "download_model_pack")).toBe(false)
+    await user.click(screen.getByRole("button", { name: "Pause AI" }))
+    expect(invoke).toHaveBeenCalledWith("set_ai_paused", { scope: "all", paused: true })
+    await user.click(screen.getByRole("button", { name: /Set up/ }))
+    expect(invoke).toHaveBeenCalledWith("download_model_pack", { packId: "rapidocr" })
+    expect(await screen.findByRole("button", { name: "Cancel download" })).toBeVisible()
+  })
+
+  it("restores a download in Settings and keeps it cancellable across tab changes", async () => {
+    const invoke = native({
+      list_watched_folders: () => ({ folders: [], status: { active: [], paused: false } }),
+      get_settings: () => ({ settings: { defaultSettleMs: 2000, minimizeToTray: true } }),
+      get_worker_health: () => ({ status: "Healthy", restarts: 0, quarantinedCount: 0 }),
+      get_hardware_profile: () => ({ cpuCores: 4, totalRamMb: 16000, recommendedTier: 2 }),
+      ai_status: () => ({ paused: { all: true } }),
+      list_model_packs: () => ({
+        packs: [{ packId: "smolvlm", version: "1", totalBytes: 100, diskBytes: 0 }],
+        progress: { smolvlm: { packId: "smolvlm", stage: "Downloading", downloadedBytes: 45, totalBytes: 100 } },
+      }),
+      cancel_model_download: () => ({ cancelled: true }),
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole("tab", { name: "Settings" }))
+    expect(await screen.findByRole("progressbar")).toHaveAttribute("value", "45")
+    expect(screen.getByRole("button", { name: "Resume AI" })).toBeVisible()
+    await user.click(screen.getByRole("tab", { name: "Split PDF" }))
+    await user.click(screen.getByRole("tab", { name: "Settings" }))
+    await user.click(screen.getByRole("button", { name: "Cancel download" }))
+    expect(invoke).toHaveBeenCalledWith("cancel_model_download", { packId: "smolvlm" })
   })
 
   it("explains the sample receipt without exposing native actions in a browser", async () => {
@@ -257,6 +308,7 @@ describe("FilesMate desktop", () => {
       scan_folder: () => ({ scanId: "1", proposals: [proposal],
         skipped: [{ path: "/docs/test.tmp", reason: "Still downloading" }] }),
       preview_rename: () => ({ previews: [{ ...proposal, proposedDestPath: "/docs/Acme.txt" }] }),
+      suggest_content_name: () => ({ ...proposal, proposedDestPath: "/docs/Acme Invoice.txt" }),
     })
     const user = userEvent.setup()
     render(<App />)
@@ -274,10 +326,20 @@ describe("FilesMate desktop", () => {
     expect(screen.getByText("Replaced an invalid character.")).toBeVisible()
     await user.click(screen.getByText("Customize the name template"))
     await user.clear(screen.getByLabelText("Name template"))
+    await user.paste("{invalid}.{ext}")
+    expect(await screen.findByText(/Unknown field/)).toBeVisible()
+    expect(screen.getByRole("button", { name: "Preview template" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Suggest names from content" })).toBeDisabled()
+    await user.clear(screen.getByLabelText("Name template"))
     await user.paste("{vendor}.{ext}")
     await user.click(screen.getByRole("button", { name: "Preview template" }))
     expect(invoke).toHaveBeenCalledWith("preview_rename", { paths: ["/docs/raw.txt"], template: "{vendor}.{ext}" })
     expect(await screen.findByText("Acme.txt")).toBeVisible()
+    await user.click(screen.getByRole("checkbox", { name: /Select all/ }))
+    await user.click(screen.getByRole("button", { name: "Suggest names from content" }))
+    expect(await screen.findByText("Acme Invoice.txt")).toBeVisible()
+    expect(screen.getByRole("button", { name: "Approve 0 files" })).toBeDisabled()
+    expect(invoke).toHaveBeenCalledWith("suggest_content_name", { fileId: "sample" })
     await user.click(screen.getByRole("button", { name: "Reset to scan" }))
     expect(screen.getByText("Invoices/Acme.txt")).toBeVisible()
     await user.clear(screen.getByLabelText("Folder path"))

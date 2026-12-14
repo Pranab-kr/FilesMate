@@ -11,17 +11,14 @@ type Watches = Awaited<ReturnType<typeof ipc.watchedFolders>>
 type Progress = { packId: string; downloadedBytes: number; totalBytes: number; stage: string }
 const packLabels: Record<string, string> = {
   rapidocr: "Scanned text · RapidOCR", "bge-small-en-v1.5": "Semantic search · BGE Small",
-  "qwen3.5-2b": "Questions, summaries & rules · Qwen 3.5 2B",
-  "qwen2.5-3b": "Legacy text assistant · Qwen 2.5 3B",
-  smolvlm: "Image & scan analysis · SmolVLM", "whisper-base-en-q5": "English transcription · Whisper Base",
+  smolvlm: "Name pictures and scans · SmolVLM2", "whisper-base-en-q5": "Search spoken words · Whisper",
 }
+const scopes: Record<string, string> = { rapidocr: "ocr", "bge-small-en-v1.5": "search", smolvlm: "vision", "whisper-base-en-q5": "speech" }
 const packHelp: Record<string, string> = {
   rapidocr: "Reads text from screenshots and scanned pages for search and rename suggestions.",
   "bge-small-en-v1.5": "Finds files by meaning, even when your search uses different words. Best for English.",
-  "qwen3.5-2b": "Answers questions about indexed files, summarizes selections and drafts rules. Requires llama-server and 8 GB RAM.",
-  "qwen2.5-3b": "Used with llama-server only when Qwen 3.5 is absent. You can remove this pack after upgrading.",
-  smolvlm: "Analyzes one image or scanned page on request. Requires llama-server and 8 GB RAM.",
-  "whisper-base-en-q5": "Transcribes the first three minutes of supported English recordings during indexing. Requires whisper-cli and 4 GB RAM.",
+  smolvlm: "In Smart Rename, select pictures and choose Suggest names from content. Check each name: the model can miss or misidentify objects. Needs 8 GB RAM. Uses a supported dedicated GPU when available, otherwise CPU.",
+  "whisper-base-en-q5": "Index a folder in Search to find spoken phrases in the first three minutes of English recordings. Needs 4 GB RAM.",
 }
 const mb = (n: number) => (n / 1048576).toFixed(1) + " MiB"
 
@@ -34,7 +31,7 @@ export function Settings() {
   const [progress, setProgress] = useState<Record<string, Progress | undefined>>({})
   const [worker, setWorker] = useState<WorkerHealth>()
   const [hardware, setHardware] = useState<Awaited<ReturnType<typeof ipc.getHardwareProfile>>>()
-  const [runtime, setRuntime] = useState<Awaited<ReturnType<typeof ipc.assistantStatus>>>()
+  const [runtime, setRuntime] = useState<Awaited<ReturnType<typeof ipc.aiStatus>>>()
   const [error, setError] = useState("")
   const [revision, setRevision] = useState(0)
   const [busy, setBusy] = useState(false)
@@ -48,12 +45,17 @@ export function Settings() {
       setDelay(settings.defaultSettleMs)
     }).catch(fail)
     void ipc.getHardwareProfile().then(setHardware).catch(fail)
-    void ipc.assistantStatus().then(setRuntime).catch(fail)
   }, [])
   useEffect(() => {
     let live = true
     void ipc.watchedFolders().then(data => { if (live) setFolders(data) }).catch(fail)
-    void ipc.listModelPacks().then(data => { if (live) setPacks(data.packs) }).catch(fail)
+    void ipc.aiStatus().then(data => { if (live) setRuntime(data) }).catch(fail)
+    void ipc.listModelPacks().then(data => {
+      if (live) {
+        setPacks(data.packs)
+        if (data.progress) setProgress(prev => ({ ...data.progress, ...prev }))
+      }
+    }).catch(fail)
     void ipc.workerHealth().then(data => { if (live) setWorker(data) }).catch(fail)
     return () => { live = false }
   }, [revision])
@@ -81,7 +83,7 @@ export function Settings() {
     {folders?.status.error && <ErrorMessage error={folders.status.error} />}
     <fieldset disabled={busy} className="settings-block">
       <h2>File manager menus</h2>
-      <p>Add Organize, Smart Rename and Ask FilesMate for this user. Restart the file manager to refresh its menus.</p>
+      <p>Add Organize and Smart Rename for this user. Restart the file manager to refresh its menus.</p>
       {(document.documentElement.dataset.platform === "windows" ? ["Explorer"] : ["Nautilus", "Dolphin", "Thunar"]).map(manager =>
         <div className="record-line" key={manager}>
           <div>{manager}{manager === "Explorer" && " · classic menu"}</div>
@@ -125,34 +127,45 @@ export function Settings() {
         onChange={minimizeToTray => save({ minimizeToTray })} />}
     </fieldset>
     <fieldset disabled={busy} className="settings-block">
-      <h2>Local model packs</h2>
+      <div className="flow"><h2>AI on this device</h2>
+        {runtime && <Button className="ml-auto" onClick={() => void run(() => ipc.setAiPaused("all", !runtime.paused?.all))}>
+          {runtime.paused?.all ? "Resume AI" : "Pause AI"}</Button>}
+      </div>
       {hardware && <p><strong>Tier {hardware.recommendedTier} · {hardware.recommendedTier === 2
         ? "OCR and semantic search recommended" : "Start with built-in naming and keyword search"}</strong>
         {" "}Based on {hardware.totalRamMb.toLocaleString()} MiB RAM. This recommendation doesn’t rate rename quality or enable downloads.</p>}
       <p>Downloads are optional. Reindex folders after changing packs. Removing a pack keeps indexed text and OCR cache entries.</p>
       {runtime && <details className="runtime-help">
-        <summary>Optional runtimes: llama-server {runtime.llamaConfigured ? "configured" : "not configured"} · whisper-cli {runtime.whisperConfigured ? "configured" : "not configured"}</summary>
-        <p>RapidOCR and BGE run directly in FilesMate. Other packs need a separate executable. FilesMate starts it when needed.</p>
-        <p>For Qwen or SmolVLM, install llama.cpp and set <code>FILESMATE_LLAMA_SERVER</code> and <code>FILESMATE_LLAMA_SERVER_SHA256</code>.</p>
+        <summary>Advanced details</summary>
+        <p>Windows x64 setup includes the required engines. For other platforms or custom installations, use these overrides.</p>
+        <p>For SmolVLM, install llama.cpp and set <code>FILESMATE_LLAMA_SERVER</code> and <code>FILESMATE_LLAMA_SERVER_SHA256</code>.</p>
         <p>For audio, install whisper.cpp and set <code>FILESMATE_WHISPER_CLI</code> and <code>FILESMATE_WHISPER_CLI_SHA256</code>.</p>
         <p>Use the full executable path and its SHA-256 hash, then restart FilesMate.</p>
       </details>}
       {packs.map(pack => {
         const id = pack.packId
         const current = progress[id]
+        const scope = scopes[id]
+        const stopped = scope && runtime?.paused?.[scope]
+        const minimum = scope === "vision" ? 7500 : scope === "speech" ? 3800 : 0
+        const tooSmall = !!hardware && hardware.totalRamMb < minimum
         return <div key={id} className="record-line"><div>
           <strong>{packLabels[id] ?? id}</strong>
           <p>{packHelp[id]}</p>
-          <p>{pack.status === "Ready" && "Installed · "}{pack.version} · {pack.license} · {mb(pack.diskBytes)} on disk</p>
-          {current && <label>{current.stage} <progress value={current.downloadedBytes} max={current.totalBytes} /></label>}
+          {!!pack.engineUpdateBytes && <p>CPU engine installed. Restart FilesMate after adding GPU support.</p>}
+          <p>{tooSmall ? "Not enough memory" : runtime?.paused?.all || stopped ? "Paused" : pack.status === "Ready" ? "Ready" : pack.status === "Error" ? "Needs repair" : "Not installed"} · {mb(pack.diskBytes)} on disk</p>
+          <details><summary>Version and license</summary>{pack.version} · {pack.license}</details>
+          {current && <label>{current.stage === "VerifyingSha256" ? "Checking files…" : current.stage} <progress value={current.downloadedBytes} max={current.totalBytes} /></label>}
         </div>
+          {scope && pack.status === "Ready" && <Button disabled={runtime?.paused?.all} onClick={() => void run(() => ipc.setAiPaused(scope, !stopped))}>{stopped ? "Resume" : "Pause"}</Button>}
+          {!!pack.engineUpdateBytes && !current && <Button disabled={tooSmall} onClick={() => void run(() => ipc.downloadModelPack(id))}>Add GPU support · {mb(pack.engineUpdateBytes)}</Button>}
           {current ? <Button onClick={() => void run(() => ipc.cancelModelDownload(id))}>Cancel download</Button>
             : pack.status === "Ready" ? <Button onClick={() => void run(() => ipc.deleteModelPack(id))}>Remove pack</Button>
-            : <Button onClick={() => void run(async () => {
+            : <Button disabled={tooSmall} onClick={() => void run(async () => {
               setProgress(prev => ({ ...prev, [id]: { packId: id, downloadedBytes: 0, totalBytes: pack.totalBytes, stage: "Starting" } }))
               try { await ipc.downloadModelPack(id) }
               catch (err) { setProgress(prev => ({ ...prev, [id]: undefined })); throw err }
-            })}>Download {mb(pack.totalBytes)}</Button>}
+            })}>{pack.status === "Error" ? "Repair" : "Set up"} · {mb(pack.totalBytes)}</Button>}
         </div>
       })}
     </fieldset>
