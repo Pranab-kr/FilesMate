@@ -815,6 +815,146 @@ mod tests {
     }
 
     #[test]
+    #[cfg(windows)]
+    #[ignore = "requires scripts/create_demo.py dependencies, Windows Speech and FFmpeg"]
+    fn demo_folder_through_desktop_commands() {
+        use serde_json::{Value, json};
+        use tauri::Listener;
+        let temp = tempfile::Builder::new()
+            .prefix("filesmate_demo_")
+            .tempdir()
+            .unwrap();
+        let app = build_mock_app(test_core(&temp));
+        let window = app.get_webview_window("main").unwrap_or_else(|| {
+            WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+                .build()
+                .unwrap()
+        });
+        let call = |cmd: &str, args: Value| invoke_json::<Value>(&window, cmd, args);
+        let kit = temp
+            .path()
+            .join("home")
+            .join("Downloads")
+            .join("FilesMate Demo");
+        assert!(
+            std::process::Command::new("py")
+                .args(["-3", "../../../scripts/create_demo.py"])
+                .current_dir(env!("CARGO_MANIFEST_DIR"))
+                .arg(&kit)
+                .status()
+                .unwrap()
+                .success()
+        );
+        let root = kit.join("Samples");
+        let scan = call("scan_folder", json!({"folderPath":root,"recursive":true}));
+        let proposals = scan["proposals"].as_array().unwrap();
+        assert!(proposals.len() >= 25, "{}", scan["skipped"]);
+        assert!(
+            !proposals
+                .iter()
+                .any(|p| p["sourcePath"].as_str().unwrap().ends_with(".part"))
+        );
+        let photo = proposals
+            .iter()
+            .find(|p| p["sourcePath"].as_str().unwrap().ends_with("IMG_4432.jpg"))
+            .unwrap();
+        let source = root.join("Pictures/IMG_4432.jpg");
+        let bytes = fs::read(&source).unwrap();
+        let result = call("execute_batch", json!({"items":[photo["fileId"]]}));
+        assert_eq!(result["succeeded"].as_array().unwrap().len(), 1, "{result}");
+        assert!(!source.exists());
+        call("undo_batch", json!({"batchId":result["batchId"]}));
+        assert_eq!(fs::read(&source).unwrap(), bytes);
+
+        let (tx, rx) = std::sync::mpsc::channel();
+        window.listen("index:completed", move |event| {
+            let _ = tx.send(serde_json::from_str::<Value>(event.payload()).unwrap());
+        });
+        let job = call("reindex_folder", json!({"folderPath":root}));
+        let event = rx.recv_timeout(std::time::Duration::from_secs(90)).unwrap();
+        assert_eq!(event["jobId"], job["jobId"]);
+        assert!(event.get("error").is_none(), "{event}");
+        for query in ["Juniper", "marina", "greenhouse"] {
+            let results = call(
+                "search_files",
+                json!({"query":query,"mode":"Hybrid","filters":{"scopePaths":[root]}}),
+            );
+            assert!(
+                !results["hits"].as_array().unwrap().is_empty(),
+                "missing {query}: {event}"
+            );
+        }
+        let bills = root.join("Bills");
+        let report = call(
+            "get_spending_insights",
+            json!({"folderFilter":bills,"fromDate":"2026-03-01","toDate":"2026-03-31"}),
+        );
+        assert_eq!(report["receiptCount"], 5, "{report}");
+        for (currency, total) in [("EUR", "18.50"), ("INR", "123456.78"), ("USD", "1511.50")] {
+            assert!(
+                report["byCurrency"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|v| v["currency"] == currency && v["total"] == total),
+                "{report}"
+            );
+        }
+        for (cmd, name, count) in [
+            ("export_receipts_csv", "receipts.csv", "exportedRows"),
+            ("export_tax_pack_zip", "tax.zip", "includedFiles"),
+        ] {
+            let path = kit.join("Exports").join(name);
+            let exported = call(cmd, json!({"folderFilter":bills,"destinationPath":path}));
+            assert_eq!(exported[count], 5);
+            assert!(fs::metadata(path).unwrap().len() > 0);
+        }
+        let pdf = root.join("Work/bundle.pdf");
+        let preview = call("split_pdf_preview", json!({"pdfPath":pdf}));
+        assert_eq!(preview["pageCount"], 4);
+        let split = call(
+            "split_pdf_execute",
+            json!({"pdfPath":pdf,"outputDir":pdf.parent(),"sourceHash":preview["sourceHash"],"pageCount":4,
+            "segments":[{"startPage":1,"endPage":2,"outputFilename":"Travel.pdf"},{"startPage":3,"endPage":4,"outputFilename":"Garden.pdf"}]}),
+        );
+        for path in split["createdPaths"].as_array().unwrap() {
+            assert_eq!(
+                call("split_pdf_preview", json!({"pdfPath":path}))["pageCount"],
+                2
+            );
+        }
+        assert!(root.join("Work/Travel.pdf").is_file());
+        call("undo_batch", json!({"batchId":split["batchId"]}));
+        assert!(!root.join("Work/Travel.pdf").exists() && pdf.is_file());
+        let cleanup = call(
+            "scan_cleanup_candidates",
+            json!({"folderPaths":[root],"ageDays":90,"minBytes":1048576}),
+        );
+        for kind in ["photos", "duplicates", "large"] {
+            assert!(
+                cleanup["groups"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|g| g["kind"] == kind),
+                "{cleanup}"
+            );
+        }
+        let copy = root.join("Cleanup/copy (2).txt");
+        let moved = call(
+            "organize_duplicates",
+            json!({"scanId":cleanup["scanId"],"paths":[copy]}),
+        );
+        assert_eq!(moved["moved"], 1);
+        assert!(!copy.exists());
+        call("undo_batch", json!({"batchId":moved["batchId"]}));
+        assert_eq!(
+            fs::read(copy).unwrap(),
+            fs::read(root.join("Cleanup/original.txt")).unwrap()
+        );
+    }
+
+    #[test]
     fn review_rename_inspect_and_undo_through_main_window() {
         use serde_json::{Value, json};
         let temp = tempfile::Builder::new()

@@ -174,6 +174,9 @@ async fn cleanup_scans_without_mutating_and_rejects_stale_selections() {
         )
         .unwrap();
     }
+    let nested = s.downloads.join("Nested");
+    fs::create_dir(&nested).unwrap();
+    fs::write(nested.join("third.txt"), "same").unwrap();
     let scan = cleanup::scan(&core, &pool, std::slice::from_ref(&s.downloads), 0, 1)
         .await
         .unwrap();
@@ -193,19 +196,23 @@ async fn cleanup_scans_without_mutating_and_rejects_stale_selections() {
         .map(|i| i.path.clone())
         .collect::<Vec<_>>();
     assert!(scan.organize(&core, &paths).is_err());
-    let result = scan.organize(&core, &paths[1..]).unwrap();
+    let selected = [s.downloads.join("second.txt"), nested.join("third.txt")];
+    let result = scan.organize(&core, &selected).unwrap();
     assert!(s.downloads.join("Duplicates/second.txt").exists());
+    assert!(s.downloads.join("Duplicates/third.txt").exists());
     core.journal()
         .undo_batch(result.batch.batch_id, Default::default())
         .unwrap();
-    assert!(paths[1].exists());
-    fs::write(&paths[1], "edited").unwrap();
-    assert!(scan.trash(&core, &paths[1..], false).is_err());
+    assert!(selected.iter().all(|path| path.exists()));
+    fs::write(&selected[1], "edited").unwrap();
+    assert!(scan.trash(&core, &selected[1..], false).is_err());
     assert_eq!(
-        scan.trash(&core, &paths[1..], true).unwrap().trashed_count,
+        scan.trash(&core, &selected[1..], true)
+            .unwrap()
+            .trashed_count,
         0
     );
-    assert_eq!(fs::read(&paths[1]).unwrap(), b"edited");
+    assert_eq!(fs::read(&selected[1]).unwrap(), b"edited");
     assert!(core.journal().list_trash_audit(10, 0).unwrap().is_empty());
 }
 
@@ -216,7 +223,9 @@ async fn explicit_trash_audits_only_the_confirmed_fixture() {
     let core = FilesMateCore::open_with_safety(s.app_paths.clone(), s.safety.clone()).unwrap();
     let pool =
         WorkerPool::new(worker::real_worker_binary(), s.root.join("quarantine.json")).unwrap();
-    let file = s.downloads.join("FilesMate-disposable-test-fixture.txt");
+    let nested = s.downloads.join("Nested");
+    fs::create_dir(&nested).unwrap();
+    let file = nested.join("FilesMate-disposable-test-fixture.txt");
     fs::write(&file, "FilesMate OS Trash verification").unwrap();
     let scan = cleanup::scan(&core, &pool, std::slice::from_ref(&s.downloads), 0, 1)
         .await

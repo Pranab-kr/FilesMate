@@ -314,6 +314,50 @@ impl MoveJournal {
         watch_mode: WatchMode,
         authorized_target_root: Option<&Path>,
         requests: Vec<MoveRequest>,
+        progress: impl FnMut(BatchId, usize, usize, &Path),
+    ) -> Result<BatchExecutionResult, AppError> {
+        self.execute_scoped(
+            &self.safety,
+            trigger_source,
+            watched_root,
+            watch_mode,
+            authorized_target_root,
+            requests,
+            progress,
+        )
+    }
+
+    /// Only the cleanup snapshot can opt into its scan depth. Ordinary moves
+    /// and watcher batches retain their original top-level source policy.
+    pub(crate) fn organize_scanned_duplicates(
+        &self,
+        root: &Path,
+        requests: Vec<MoveRequest>,
+    ) -> Result<BatchExecutionResult, AppError> {
+        let safety = self
+            .safety
+            .clone()
+            .with_max_depth(crate::pipeline::MAX_RECURSIVE_DEPTH);
+        self.execute_scoped(
+            &safety,
+            "duplicate_cleanup",
+            root,
+            WatchMode::AutoApplyHighConfidence,
+            None,
+            requests,
+            |_, _, _, _| {},
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn execute_scoped(
+        &self,
+        source_safety: &FileSafety,
+        trigger_source: &str,
+        watched_root: &Path,
+        watch_mode: WatchMode,
+        authorized_target_root: Option<&Path>,
+        requests: Vec<MoveRequest>,
         mut progress: impl FnMut(BatchId, usize, usize, &Path),
     ) -> Result<BatchExecutionResult, AppError> {
         let allow_cloud = self.safety.allow_hydrated_cloud_files();
@@ -383,7 +427,7 @@ impl MoveJournal {
 
         for mut req in requests {
             // 1. Source safety check (NEVER overridden, even on review_approve).
-            let src_safety = self.safety.check_path(&req.source_path, watched_root);
+            let src_safety = source_safety.check_path(&req.source_path, watched_root);
             if !src_safety.allowed {
                 let reason = src_safety
                     .reason

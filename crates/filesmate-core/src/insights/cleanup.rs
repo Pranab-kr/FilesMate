@@ -335,8 +335,7 @@ impl Scan {
                 decision_trace: trace,
             });
         }
-        core.journal()
-            .execute_moves("duplicate_cleanup", root, requests)
+        core.journal().organize_scanned_duplicates(root, requests)
     }
     pub fn trash(
         &self,
@@ -348,12 +347,16 @@ impl Scan {
             return Err(invalid("Confirm the selected files first."));
         }
         let mut result = TrashReport::default();
+        let safety = core
+            .safety()
+            .clone()
+            .with_max_depth(pipeline::MAX_RECURSIVE_DEPTH);
         for item in self.selected(core, paths, false)? {
             match trash_checked(
                 &item.path,
                 Some(&item.root),
                 "confirmed cleanup",
-                core.safety(),
+                &safety,
                 core.journal(),
                 Some((&item.stamp, &item.digest)),
             ) {
