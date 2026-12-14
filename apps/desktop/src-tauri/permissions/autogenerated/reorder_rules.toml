@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reorder-rules"
+description = "Enables the reorder_rules command without any pre-configured scope."
+commands.allow = ["reorder_rules"]
+
+[[permission]]
+identifier = "deny-reorder-rules"
+description = "Denies the reorder_rules command without any pre-configured scope."
+commands.deny = ["reorder_rules"]

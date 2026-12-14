@@ -7,8 +7,9 @@ pub use error::{ApiError, ApiErrorCode, AppError};
 pub use ids::{BatchId, EntryId, FileId, InvalidUuidV7Error, OperationId};
 pub use proposal::{
     CalibrationFactor, CategoryScore, ConfidenceBand, DecisionTrace, EvidenceItem, EvidenceSource,
-    ExtractedFieldSummary, FileCategory, ModelVersionRef, Proposal, RoutingDecision, Rule,
-    RuleAction, RuleConditions, TraceToken,
+    ExtractedFieldSummary, FileCategory, ModelVersionRef, PracticeFolderResult, Proposal,
+    RoutingDecision, Rule, RuleAction, RuleConditions, RuleDraft, RuleMatchMode,
+    ScanFolderResponse, ScanStats, SkippedFile, TraceToken,
 };
 pub use records::{
     BatchRecord, BatchSummary, OperationRecord, RecoveredOpSummary, RecoveryReport,

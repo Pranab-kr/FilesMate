@@ -1,0 +1,15 @@
+[Desktop Entry]
+# FilesMate managed action
+Type=Service
+MimeType=application/octet-stream;inode/directory;
+X-KDE-ServiceTypes=KonqPopupMenu/Plugin
+X-KDE-Submenu=FilesMate
+Actions=organize;smart-rename;
+
+[Desktop Action organize]
+Name=Organize with FilesMate
+Exec=@EXE@ --organize %F
+
+[Desktop Action smart-rename]
+Name=Smart Rename
+Exec=@EXE@ --smart-rename %F

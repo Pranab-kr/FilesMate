@@ -9,6 +9,32 @@ use rusqlite::params;
 use common::TestSandbox;
 
 #[test]
+fn deleting_history_preserves_files_and_unresolved_work() {
+    let sb = TestSandbox::new();
+    let core = FilesMateCore::open_with_safety(sb.app_paths.clone(), sb.safety.clone()).unwrap();
+    let journal = core.journal();
+    let file = sb.workspace.join("kept.txt");
+    std::fs::write(&file, b"kept").unwrap();
+    let one = BatchId::new();
+    let active = BatchId::new();
+    let pending = BatchId::new();
+    journal.with_connection(|conn| {
+        let now=Utc::now().to_rfc3339();
+        for (id,status) in [(one,"completed"),(BatchId::new(),"undone"),(active,"executing"),(BatchId::new(),"needs_manual_review"),(pending,"completed")] {
+            conn.execute("INSERT INTO batches(batch_id,trigger_source,watched_root,status,created_at) VALUES (?1,'manual_organize',?2,?3,?4)",params![id.to_string(),sb.workspace.to_string_lossy(),status,now])?;
+        }
+        conn.execute("INSERT INTO journal_ops(op_id,batch_id,seq_no,op_kind,status,source_path,dest_path,proposal_json,reason_json,created_at) VALUES (?1,?2,1,'move_rename','planned','a','b','{}','{}',?3)",params![OperationId::new().to_string(),pending.to_string(),now])?;
+        Ok(())
+    }).unwrap();
+    assert_eq!(journal.delete_history(Some(one)).unwrap(), 1);
+    assert_eq!(journal.list_history_batches(12, 0, None).unwrap().1, 4);
+    assert!(journal.delete_history(Some(active)).is_err());
+    assert_eq!(journal.delete_history(None).unwrap(), 1);
+    assert_eq!(journal.list_history_batches(12, 0, None).unwrap().1, 3);
+    assert_eq!(std::fs::read(file).unwrap(), b"kept");
+}
+
+#[test]
 fn sqlite_version_and_mandatory_pragmas_enforced() {
     assert!(
         FilesMateCore::sqlite_version_number() >= MIN_SQLITE_VERSION_NUMBER,

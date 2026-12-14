@@ -87,16 +87,24 @@ pub fn sanitize_filename(raw_name: &str, locked_original_ext: Option<&str>) -> S
 /// normalization. Returns `None` if absent, exceeding `MAX_EXTENSION_BYTES` (32 bytes),
 /// or containing whitespace, control/BiDi, or Windows-forbidden characters.
 pub fn extract_locked_extension(original_filename: &str) -> Option<String> {
+    split_locked_extension(original_filename).1
+}
+
+/// Keep the raw stem boundary. NFC can change the byte length of an extension.
+pub(crate) fn split_locked_extension(original_filename: &str) -> (&str, Option<String>) {
     let (_, raw_ext) = split_stem_and_ext(original_filename);
     if raw_ext.is_empty() {
-        return None;
+        return (original_filename, None);
     }
     let mut notes = Vec::new();
     let cleaned = sanitize_extension_candidate(&raw_ext, &mut notes);
     if cleaned.is_empty() {
-        None
+        (original_filename, None)
     } else {
-        Some(cleaned)
+        (
+            &original_filename[..original_filename.len() - raw_ext.len()],
+            Some(cleaned),
+        )
     }
 }
 
@@ -517,7 +525,7 @@ fn sanitize_extension_candidate(raw_ext: &str, notes: &mut Vec<String>) -> Strin
     nfc_ext
 }
 
-fn is_control_or_bidi(c: char) -> bool {
+pub(crate) fn is_control_or_bidi(c: char) -> bool {
     matches!(
         c,
         '\u{0000}'..='\u{001F}'
@@ -633,6 +641,14 @@ fn truncate_utf8_bytes(s: &str, max_bytes: usize) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn normalized_extension_preserves_the_raw_stem_boundary() {
+        assert_eq!(
+            split_locked_extension("ledger.e\u{301}"),
+            ("ledger", Some(".é".to_owned()))
+        );
+    }
 
     #[test]
     fn superscript_reserved_names_are_escaped() {

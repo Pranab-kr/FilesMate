@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-split-pdf-preview"
+description = "Enables the split_pdf_preview command without any pre-configured scope."
+commands.allow = ["split_pdf_preview"]
+
+[[permission]]
+identifier = "deny-split-pdf-preview"
+description = "Denies the split_pdf_preview command without any pre-configured scope."
+commands.deny = ["split_pdf_preview"]

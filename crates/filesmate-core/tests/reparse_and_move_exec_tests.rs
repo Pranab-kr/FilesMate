@@ -114,6 +114,9 @@ fn pinned_handle_identity_roundtrip_and_real_reparse_rejection() {
         );
 
         let safety_res = sb.safety.check_watch_root(&junction_dir);
+        fs::write(target_dir.join("example.txt"), "fixture").unwrap();
+        assert!(filesmate_worker_api::input::open(&target_dir.join("example.txt")).is_ok());
+        assert!(filesmate_worker_api::input::open(&junction_dir.join("example.txt")).is_err());
         assert!(
             matches!(
                 safety_res.reason,

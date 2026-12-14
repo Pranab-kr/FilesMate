@@ -1,11 +1,27 @@
+pub mod ai;
+pub mod classify;
 pub mod config;
 pub mod domain;
+pub mod extract;
+pub mod index;
+pub mod insights;
 pub mod journal;
+pub mod naming;
+pub mod pipeline;
 pub mod safety;
+pub mod watcher;
 
+use std::path::{Path, PathBuf};
+
+use crate::classify::{HabitStore, RuleStore};
 use crate::config::AppPaths;
-use crate::domain::{AppError, RecoveryReport};
+use crate::config::practice;
+use crate::domain::{
+    AppError, PracticeFolderResult, Proposal, RecoveryReport, RuleDraft, ScanFolderResponse,
+};
+use crate::extract::WorkerPool;
 use crate::journal::MoveJournal;
+use crate::pipeline::ScanFolderOptions;
 use crate::safety::{FileSafety, MoveExecConfig};
 
 /// Primary headless entrypoint for the FilesMate core engine.
@@ -17,6 +33,8 @@ pub struct FilesMateCore {
     paths: AppPaths,
     safety: FileSafety,
     journal: MoveJournal,
+    rules: RuleStore,
+    habits: HabitStore,
     startup_recovery: RecoveryReport,
 }
 
@@ -64,10 +82,15 @@ impl FilesMateCore {
             );
         }
 
+        let rules = RuleStore::new(paths.rules_path());
+        let habits = HabitStore::new(paths.habits_path());
+
         Ok(Self {
             paths,
             safety,
             journal,
+            rules,
+            habits,
             startup_recovery,
         })
     }
@@ -84,8 +107,58 @@ impl FilesMateCore {
         &self.journal
     }
 
+    pub fn rules(&self) -> &RuleStore {
+        &self.rules
+    }
+
+    pub fn habits(&self) -> &HabitStore {
+        &self.habits
+    }
+
     pub fn startup_recovery(&self) -> &RecoveryReport {
         &self.startup_recovery
+    }
+
+    /// Create or populate the onboarding Practice Folder outside FilesMate's protected app-data
+    /// directory without overwriting existing files.
+    pub fn create_practice_folder(
+        &self,
+        parent_dir: Option<&Path>,
+    ) -> Result<PracticeFolderResult, AppError> {
+        practice::create_practice_folder(&self.paths, &self.safety, parent_dir)
+    }
+
+    /// Run a dry-run folder scan producing `Proposal`s with full `DecisionTrace` and zero writes.
+    pub async fn scan_folder(
+        &self,
+        worker: &WorkerPool,
+        options: ScanFolderOptions,
+    ) -> Result<ScanFolderResponse, AppError> {
+        let rules = self.rules.list_rules()?;
+        let habits = self.habits.list_habits()?;
+        pipeline::scan_folder(&self.safety, &rules, &habits, worker, options).await
+    }
+
+    /// Preview in-place smart renames for a list of files with batch collision awareness.
+    pub async fn preview_rename(
+        &self,
+        worker: &WorkerPool,
+        paths: &[PathBuf],
+        template: &str,
+    ) -> Result<Vec<Proposal>, AppError> {
+        let rules = self.rules.list_rules()?;
+        let habits = self.habits.list_habits()?;
+        pipeline::preview_rename(&self.safety, &rules, &habits, worker, paths, template).await
+    }
+
+    /// Dry-run test an unsaved rule draft against a folder without mutating the filesystem.
+    pub async fn test_rule_against_folder(
+        &self,
+        worker: &WorkerPool,
+        draft: &RuleDraft,
+        folder_path: &Path,
+    ) -> Result<Vec<Proposal>, AppError> {
+        pipeline::test_rule_against_folder(&self.safety, worker, draft, folder_path).await
     }
 
     pub fn core_version() -> &'static str {

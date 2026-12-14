@@ -68,9 +68,11 @@ export function ArchiveArt({ ready }: { ready: boolean }) {
         {/* Rear board and file dividers */}
         <path fill="#265748" stroke="#1D493C" d="M135 83q-2-7 6-8l168-14q7-1 7 7l-8 105-148 17Z" />
         <path fill="#DEA167" stroke="#B47D49" d="m162 80 6-35q1-5 6-4l47 6 11 12 79 12-17 91-148-17Z" />
-        <path fill="url(#sheet)" stroke="#CBB996" d="m143 60 109-33 26 13 20 76-127 35Z" />
-        <path fill="#D9C7A7" d="m252 27 26 13-20 6Z" />
-        <path stroke="#C3B695" strokeWidth="2" d="m161 69 39-12m-37 19 75-23m-73 30 64-20" />
+        <g className="archive-sheet">
+          <path fill="url(#sheet)" stroke="#CBB996" d="m143 60 109-33 26 13 20 76-127 35Z" />
+          <path fill="#D9C7A7" d="m252 27 26 13-20 6Z" />
+          <path stroke="#C3B695" strokeWidth="2" d="m161 69 39-12m-37 19 75-23m-73 30 64-20" />
+        </g>
         <path fill="#F0BD74" stroke="#C48F53" d="m136 89 73-7 8-9 49-4 7 7 32-2-1 68-157 8Z" />
         <g transform="rotate(6 236 96)">
           <rect x="188" y="47" width="104" height="92" rx="2" fill="url(#sheet)" stroke="#D7C8A9"/>

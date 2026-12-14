@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reindex-folder"
+description = "Enables the reindex_folder command without any pre-configured scope."
+commands.allow = ["reindex_folder"]
+
+[[permission]]
+identifier = "deny-reindex-folder"
+description = "Denies the reindex_folder command without any pre-configured scope."
+commands.deny = ["reindex_folder"]

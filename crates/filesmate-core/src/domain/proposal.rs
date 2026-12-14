@@ -1,3 +1,5 @@
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::domain::ids::FileId;
@@ -100,6 +102,34 @@ impl FileCategory {
             "code" => Some(Self::Code),
             "other" => Some(Self::Other),
             _ => None,
+        }
+    }
+
+    /// Clean human-readable token label used by `NameBuilder` `{doc_type}` / `{category}`.
+    pub fn display_label(self) -> &'static str {
+        match self {
+            Self::Invoice => "Invoice",
+            Self::Receipt => "Receipt",
+            Self::BankStatement => "BankStatement",
+            Self::TaxDocument => "TaxDocument",
+            Self::Contract => "Contract",
+            Self::IdDocument => "IdDocument",
+            Self::Ticket => "Ticket",
+            Self::Resume => "Resume",
+            Self::StudyMaterial => "StudyMaterial",
+            Self::Document => "Document",
+            Self::Screenshot => "Screenshot",
+            Self::Photo => "Photo",
+            Self::Graphic => "Graphic",
+            Self::Spreadsheet => "Spreadsheet",
+            Self::Presentation => "Presentation",
+            Self::Ebook => "Ebook",
+            Self::Installer => "Installer",
+            Self::Archive => "Archive",
+            Self::Audio => "Audio",
+            Self::Video => "Video",
+            Self::Code => "Code",
+            Self::Other => "Other",
         }
     }
 }
@@ -226,6 +256,10 @@ pub struct CategoryScore {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DecisionTrace {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_blake3: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub preview_stamp: Option<String>,
     pub trace_version: u32,
     pub pipeline_tiers_used: Vec<u8>,
     pub model_versions: Vec<ModelVersionRef>,
@@ -251,6 +285,8 @@ impl DecisionTrace {
         naming_template: impl Into<String>,
     ) -> Self {
         Self {
+            preview_blake3: None,
+            preview_stamp: None,
             trace_version: 1,
             pipeline_tiers_used: vec![0],
             model_versions: Vec::new(),
@@ -290,6 +326,21 @@ pub struct Proposal {
     pub rule_id: Option<String>,
 }
 
+/// Boolean combinator mode across populated predicates in a `RuleConditions` block.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RuleMatchMode {
+    /// All populated predicates must match (logical AND, default).
+    #[default]
+    All,
+    /// At least one populated predicate must match (logical OR).
+    Any,
+}
+
+fn default_true() -> bool {
+    true
+}
+
 /// Deterministic user rule persisted canonically in `rules.json`.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -305,20 +356,83 @@ pub struct Rule {
     pub updated_at: String,
 }
 
+/// Unsaved or edited rule payload accepted by `upsert_rule` and `test_rule_against_folder`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleDraft {
+    #[serde(default)]
+    pub rule_id: Option<String>,
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default = "default_true")]
+    pub enabled: bool,
+    #[serde(default)]
+    pub priority: Option<i32>,
+    pub conditions: RuleConditions,
+    pub action: RuleAction,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RuleConditions {
     #[serde(default)]
+    pub match_mode: RuleMatchMode,
+    #[serde(default)]
     pub ext_in: Vec<String>,
     pub filename_glob: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path_glob: Option<String>,
     pub filename_regex: Option<String>,
     #[serde(default)]
     pub origin_host_suffix: Vec<String>,
     #[serde(default)]
     pub text_contains_any: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub text_contains_all: Vec<String>,
     pub category_is: Option<FileCategory>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub amount_over: Option<String>,
     pub min_size_bytes: Option<u64>,
     pub max_size_bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub metadata_equals: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub metadata_contains: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub all_of: Vec<RuleConditions>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub any_of: Vec<RuleConditions>,
+}
+
+impl RuleConditions {
+    /// Returns `true` when no match predicates or nested condition groups are populated.
+    pub fn is_empty(&self) -> bool {
+        self.ext_in.is_empty()
+            && self
+                .filename_glob
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
+            && self
+                .path_glob
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
+            && self
+                .filename_regex
+                .as_deref()
+                .is_none_or(|s| s.trim().is_empty())
+            && self.origin_host_suffix.is_empty()
+            && self.text_contains_any.is_empty()
+            && self.text_contains_all.is_empty()
+            && self.category_is.is_none()
+            && self.amount_over.is_none()
+            && self.min_size_bytes.is_none()
+            && self.max_size_bytes.is_none()
+            && self.metadata_equals.is_empty()
+            && self.metadata_contains.is_empty()
+            && self.all_of.is_empty()
+            && self.any_of.is_empty()
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -327,4 +441,42 @@ pub struct RuleAction {
     pub target_folder_template: String,
     pub rename_template: Option<String>,
     pub auto_apply: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set_category: Option<FileCategory>,
+}
+
+/// File skipped during a dry-run folder scan with a human-readable safety or extraction reason.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedFile {
+    pub path: String,
+    pub reason: String,
+}
+
+/// Summary statistics for a dry-run folder scan.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanStats {
+    pub total_scanned: u32,
+    pub proposed: u32,
+    pub skipped: u32,
+    pub elapsed_ms: u64,
+}
+
+/// Canonical `scan_folder` response payload (`ARCHITECTURE.md` §3.2).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScanFolderResponse {
+    pub scan_id: String,
+    pub proposals: Vec<Proposal>,
+    pub skipped: Vec<SkippedFile>,
+    pub stats: ScanStats,
+}
+
+/// Canonical `create_practice_folder` response payload (`ARCHITECTURE.md` §3.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PracticeFolderResult {
+    pub folder_path: String,
+    pub created_files: Vec<String>,
 }

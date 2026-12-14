@@ -171,6 +171,8 @@ export interface TraceToken {
 }
 
 export interface DecisionTrace {
+  previewBlake3?: string
+  previewStamp?: string
   traceVersion: number
   pipelineTiersUsed: number[]
   modelVersions: { packId: string; version: string; backend: string }[]
@@ -207,3 +209,122 @@ export interface Proposal {
   warnings: SafetyWarning[]
   ruleId: string | null
 }
+
+export interface ScanResult {
+  scanId: string
+  proposals: Proposal[]
+  skipped: { path: string; reason: string }[]
+  stats: { totalScanned: number; proposed: number; skipped: number; elapsedMs: number }
+}
+
+export interface PracticeFolder {
+  folderPath: string
+  createdFiles: string[]
+}
+
+export interface RuleConditions {
+  matchMode: "all" | "any"
+  extIn: string[]
+  textContainsAny: string[]
+  filenameGlob?: string | null
+  pathGlob?: string | null
+  filenameRegex?: string | null
+  originHostSuffix?: string[]
+  textContainsAll?: string[]
+  categoryIs?: FileCategory | null
+  amountOver?: string
+  minSizeBytes?: number | null
+  maxSizeBytes?: number | null
+  metadataEquals?: Record<string, string>
+  metadataContains?: Record<string, string>
+  allOf?: RuleConditions[]
+  anyOf?: RuleConditions[]
+}
+
+export interface RuleDraft {
+  name: string
+  conditions: RuleConditions
+  action: {
+    targetFolderTemplate: string
+    renameTemplate: string | null
+    autoApply: boolean
+    setCategory?: FileCategory | null
+  }
+}
+
+export interface Rule extends RuleDraft {
+  ruleId: string
+  description: string | null
+  enabled: boolean
+  priority: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface SearchFilters {
+  category?: FileCategory
+  extension?: string
+  modifiedAfterNs?: number
+  modifiedBeforeNs?: number
+  scopePaths?: string[]
+}
+
+export interface SearchResponse {
+  hits: {
+    itemId: string
+    path: string
+    filename: string
+    category: FileCategory
+    snippet: string
+    score: number
+    chunkId: number
+    charOffset: number
+    pageNumber: number | null
+    startMs?: number | null
+    endMs?: number | null
+  }[]
+  tookMs: number
+  semanticAvailable: boolean
+}
+
+export interface ModelPackStatus {
+  engineUpdateBytes?: number
+  packId: string
+  version: string
+  license: string
+  totalBytes: number
+  diskBytes: number
+  status: "Ready" | "NotInstalled" | "Error"
+}
+
+export interface AiStatus {
+  paused: Record<string, boolean>; visionReady: boolean; speechReady: boolean
+  llamaConfigured: boolean; whisperConfigured: boolean; totalRamMb: number
+}
+export interface PdfPreview {
+  sourceHash: string; pageCount: number
+  segments: { startPage: number; endPage: number; outputFilename: string }[]
+}
+
+export interface WatchStatus {
+  paused: boolean
+  active: string[]
+  queueCount: number
+  error: string | null
+}
+export type WatchMode = "queueOnly" | "autoApplyHighConfidence"
+export interface WatchFolder {
+  folderId: string
+  folderPath: string
+  mode: WatchMode
+  settleMs: number
+  paused: boolean
+}
+export interface DirectoryEntry { path: string; name: string; directory: boolean; snippet?: string }
+export interface Inspector {
+  metadata: { size: number; modifiedMs: number; mime: string | null; fields: Record<string, string> }
+  extractedSummary: string
+  history: OperationRecord[]
+}
+export interface Settings { minimizeToTray: boolean; defaultSettleMs: number }
+export interface WorkerHealth { status: string; pid?: number; restarts: number; quarantinedCount: number }

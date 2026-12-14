@@ -297,6 +297,69 @@ impl MoveJournal {
         authorized_target_root: Option<&Path>,
         requests: Vec<MoveRequest>,
     ) -> Result<BatchExecutionResult, AppError> {
+        self.execute_with_progress(
+            trigger_source,
+            watched_root,
+            watch_mode,
+            authorized_target_root,
+            requests,
+            |_, _, _, _| {},
+        )
+    }
+
+    pub fn execute_with_progress(
+        &self,
+        trigger_source: &str,
+        watched_root: &Path,
+        watch_mode: WatchMode,
+        authorized_target_root: Option<&Path>,
+        requests: Vec<MoveRequest>,
+        progress: impl FnMut(BatchId, usize, usize, &Path),
+    ) -> Result<BatchExecutionResult, AppError> {
+        self.execute_scoped(
+            &self.safety,
+            trigger_source,
+            watched_root,
+            watch_mode,
+            authorized_target_root,
+            requests,
+            progress,
+        )
+    }
+
+    /// Only the cleanup snapshot can opt into its scan depth. Ordinary moves
+    /// and watcher batches retain their original top-level source policy.
+    pub(crate) fn organize_scanned_duplicates(
+        &self,
+        root: &Path,
+        requests: Vec<MoveRequest>,
+    ) -> Result<BatchExecutionResult, AppError> {
+        let safety = self
+            .safety
+            .clone()
+            .with_max_depth(crate::pipeline::MAX_RECURSIVE_DEPTH);
+        self.execute_scoped(
+            &safety,
+            "duplicate_cleanup",
+            root,
+            WatchMode::AutoApplyHighConfidence,
+            None,
+            requests,
+            |_, _, _, _| {},
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn execute_scoped(
+        &self,
+        source_safety: &FileSafety,
+        trigger_source: &str,
+        watched_root: &Path,
+        watch_mode: WatchMode,
+        authorized_target_root: Option<&Path>,
+        requests: Vec<MoveRequest>,
+        mut progress: impl FnMut(BatchId, usize, usize, &Path),
+    ) -> Result<BatchExecutionResult, AppError> {
         let allow_cloud = self.safety.allow_hydrated_cloud_files();
 
         // Pre-validate watched_root (and optional authorized_target_root) via FileSafety BEFORE
@@ -364,7 +427,7 @@ impl MoveJournal {
 
         for mut req in requests {
             // 1. Source safety check (NEVER overridden, even on review_approve).
-            let src_safety = self.safety.check_path(&req.source_path, watched_root);
+            let src_safety = source_safety.check_path(&req.source_path, watched_root);
             if !src_safety.allowed {
                 let reason = src_safety
                     .reason
@@ -984,7 +1047,9 @@ impl MoveJournal {
         }
 
         // Phase 3: Execute each pre-validated `move_rename` op with strict write-ahead persistence.
-        for mut item in planned_moves {
+        let total = planned_moves.len();
+        for (completed, mut item) in planned_moves.into_iter().enumerate() {
+            progress(batch_id, completed, total, &item.req.source_path);
             let op_id = item.op_id;
             let src_str = item.req.source_path.to_string_lossy().into_owned();
             let dst_str = item.sanitized_dest_path.to_string_lossy().into_owned();
@@ -997,9 +1062,25 @@ impl MoveJournal {
                     &item.req.source_path,
                     allow_cloud,
                 )?;
-                let mut pinned = src_dir.open_file_read(&src_name, allow_cloud)?;
+                let mut pinned = src_dir.open_file_read_locked(&src_name, allow_cloud)?;
                 let stat = pinned.live_stat()?;
                 let (blake3_hex, _) = pinned.compute_blake3()?;
+                let trace = &item.req.decision_trace;
+                if trace
+                    .preview_blake3
+                    .as_ref()
+                    .is_some_and(|expected| expected != &blake3_hex)
+                    || trace
+                        .preview_stamp
+                        .as_ref()
+                        .is_some_and(|stamp| *stamp != stat.preview_stamp())
+                    || pinned.live_stat()? != stat
+                {
+                    return Err(AppError::FileLocked(format!(
+                        "{} changed since preview. Scan again.",
+                        src_str
+                    )));
+                }
                 Ok((stat.identity, blake3_hex, stat.size, stat.mtime_ns))
             })();
 
@@ -1257,6 +1338,74 @@ impl MoveJournal {
         proposal: Proposal,
         decision_trace: DecisionTrace,
     ) -> Result<(BatchRecord, OperationRecord), AppError> {
+        let conn = self.lock_conn()?;
+        self.publish_output_locked(
+            &conn,
+            None,
+            trigger_source,
+            watched_root,
+            source_path,
+            output_path,
+            bytes,
+            proposal,
+            decision_trace,
+        )
+    }
+
+    /// Serialize publication and undo across the whole group. Each output
+    /// retains its own durable intent and verified staging identity.
+    pub(crate) fn publish_split(
+        &self,
+        root: &Path,
+        source: &Path,
+        outputs: Vec<(PathBuf, Vec<u8>, Proposal)>,
+    ) -> Result<BatchId, AppError> {
+        let conn = self.lock_conn()?;
+        let mut batch = None;
+        for (path, data, proposal) in outputs {
+            let trace = proposal.decision_trace.clone();
+            match self.publish_output_locked(
+                &conn,
+                batch,
+                "pdf_split",
+                root,
+                source,
+                &path,
+                &data,
+                proposal,
+                trace,
+            ) {
+                Ok((record, _)) => batch = Some(record.batch_id),
+                Err(e) => {
+                    if let Some(id) = batch {
+                        undo::undo_batch(
+                            &conn,
+                            &self.safety,
+                            &self.move_config,
+                            id,
+                            UndoOptions::default(),
+                        )?;
+                    }
+                    return Err(e);
+                }
+            }
+        }
+        batch.ok_or_else(|| AppError::ValidationError("Empty PDF split".into()))
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn publish_output_locked(
+        &self,
+        conn: &Connection,
+        existing: Option<BatchId>,
+        trigger_source: &str,
+        watched_root: &Path,
+        source_path: &Path,
+        output_path: &Path,
+        bytes: &[u8],
+        proposal: Proposal,
+        decision_trace: DecisionTrace,
+    ) -> Result<(BatchRecord, OperationRecord), AppError> {
         let allow_cloud = self.safety.allow_hydrated_cloud_files();
 
         // 1. Validate watched_root, source_path, and destination path BEFORE creating anything.
@@ -1336,8 +1485,7 @@ impl MoveJournal {
             allow_cloud,
         )?;
 
-        let conn = self.lock_conn()?;
-        let batch_id = BatchId::new();
+        let batch_id = existing.unwrap_or_default();
         let op_id = OperationId::new();
         let entry_id = EntryId::new();
         let now = Utc::now().to_rfc3339();
@@ -1349,7 +1497,11 @@ impl MoveJournal {
         let mut planned_mkdirs = Vec::with_capacity(missing_dirs.len());
         {
             let tx = conn.unchecked_transaction()?;
-            tx.execute(
+            let mut seq_no: u32 = if existing.is_some() {
+                tx.query_row("UPDATE batches SET total_ops=total_ops+?1 WHERE batch_id=?2 RETURNING total_ops-?1+1",
+                    params![total_ops,batch_id.to_string()],|r|r.get(0))?
+            } else {
+                tx.execute(
                 "INSERT INTO batches (batch_id, trigger_source, watched_root, status, total_ops, created_at)
                  VALUES (?1, ?2, ?3, 'planning', ?4, ?5)",
                 params![
@@ -1361,7 +1513,8 @@ impl MoveJournal {
                 ],
             )?;
 
-            let mut seq_no: u32 = 1;
+                1
+            };
             let mkdir_proposal = serde_json::to_string(&synthetic_mkdir_proposal(watched_root))?;
             let mkdir_trace = serde_json::to_string(&DecisionTrace::minimal(
                 crate::domain::FileCategory::Other,
@@ -1496,7 +1649,7 @@ impl MoveJournal {
                         "UPDATE journal_ops SET status = 'failed', error_code = 'MKDIR_FAILED', error_message = ?1 WHERE op_id = ?2",
                         params![reason, op_id.to_string()],
                     )?;
-                    recompute_batch_status(&conn, batch_id)?;
+                    recompute_batch_status(conn, batch_id)?;
                     return Err(AppError::ManualReviewRequired(reason));
                 }
                 Err(err) => {
@@ -1508,7 +1661,7 @@ impl MoveJournal {
                         "UPDATE journal_ops SET status = 'failed', error_code = 'MKDIR_FAILED', error_message = ?1 WHERE op_id = ?2",
                         params![err.to_string(), op_id.to_string()],
                     )?;
-                    recompute_batch_status(&conn, batch_id)?;
+                    recompute_batch_status(conn, batch_id)?;
                     return Err(err);
                 }
             }
@@ -1535,7 +1688,7 @@ impl MoveJournal {
                 "UPDATE journal_ops SET status = 'failed', error_code = 'PATH_PROTECTED', error_message = ?1 WHERE op_id = ?2",
                 params![msg, op_id.to_string()],
             )?;
-            recompute_batch_status(&conn, batch_id)?;
+            recompute_batch_status(conn, batch_id)?;
             drop(dest_anchor);
             return Err(AppError::PathProtected {
                 path: dst_dir.path().to_string_lossy().into_owned(),
@@ -1554,7 +1707,7 @@ impl MoveJournal {
                     "UPDATE journal_ops SET status = 'failed', error_code = 'COLLISION_UNRESOLVED', error_message = ?1 WHERE op_id = ?2",
                     params![msg, op_id.to_string()],
                 )?;
-                recompute_batch_status(&conn, batch_id)?;
+                recompute_batch_status(conn, batch_id)?;
                 return Err(AppError::CollisionUnresolved(msg));
             }
         }
@@ -1584,7 +1737,7 @@ impl MoveJournal {
                     "UPDATE journal_ops SET status = 'failed', error_code = ?1, error_message = ?2 WHERE op_id = ?3",
                     params![error_code_str(&err), err.to_string(), op_id.to_string()],
                 )?;
-                recompute_batch_status(&conn, batch_id)?;
+                recompute_batch_status(conn, batch_id)?;
                 return Err(err);
             }
         };
@@ -1600,7 +1753,7 @@ impl MoveJournal {
         let op_id_str = op_id.to_string();
         if let Err(err) = stage_file.write_all_and_sync(bytes) {
             return Err(finalize_create_output_staging_failure(
-                &conn,
+                conn,
                 batch_id,
                 &op_id_str,
                 &dst_dir,
@@ -1618,7 +1771,7 @@ impl MoveJournal {
                 "UPDATE journal_ops SET status = 'needs_manual_review', conflict_reason = ?1 WHERE op_id = ?2",
                 params![msg, op_id_str],
             )?;
-            recompute_batch_status(&conn, batch_id)?;
+            recompute_batch_status(conn, batch_id)?;
             return Err(AppError::ManualReviewRequired(msg));
         }
 
@@ -1630,7 +1783,7 @@ impl MoveJournal {
                 bytes.len()
             );
             return Err(finalize_create_output_staging_failure(
-                &conn,
+                conn,
                 batch_id,
                 &op_id_str,
                 &dst_dir,
@@ -1658,7 +1811,7 @@ impl MoveJournal {
                     sanitized_output_path.display()
                 );
                 return Err(finalize_create_output_staging_failure(
-                    &conn,
+                    conn,
                     batch_id,
                     &op_id_str,
                     &dst_dir,
@@ -1671,7 +1824,7 @@ impl MoveJournal {
             Ok(RenameOutcome::CrossDevice) => {
                 let msg = "create_output staging publish unexpectedly reported CrossDevice".into();
                 return Err(finalize_create_output_staging_failure(
-                    &conn,
+                    conn,
                     batch_id,
                     &op_id_str,
                     &dst_dir,
@@ -1683,7 +1836,7 @@ impl MoveJournal {
             }
             Err(err) => {
                 return Err(finalize_create_output_staging_failure(
-                    &conn,
+                    conn,
                     batch_id,
                     &op_id_str,
                     &dst_dir,
@@ -1725,7 +1878,7 @@ impl MoveJournal {
                     "UPDATE journal_ops SET status = 'needs_manual_review', conflict_reason = ?1 WHERE op_id = ?2",
                     params![msg, op_id.to_string()],
                 )?;
-                recompute_batch_status(&conn, batch_id)?;
+                recompute_batch_status(conn, batch_id)?;
                 return Err(AppError::ManualReviewRequired(msg));
             }
         };
@@ -1746,9 +1899,9 @@ impl MoveJournal {
             ],
         )?;
 
-        recompute_batch_status(&conn, batch_id)?;
-        let batch = fetch_batch_record(&conn, batch_id)?;
-        let op = fetch_raw_op(&conn, op_id)?.into_operation_record()?;
+        recompute_batch_status(conn, batch_id)?;
+        let batch = fetch_batch_record(conn, batch_id)?;
+        let op = fetch_raw_op(conn, op_id)?.into_operation_record()?;
         Ok((batch, op))
     }
 
@@ -1771,6 +1924,27 @@ impl MoveJournal {
     ) -> Result<UndoReport, AppError> {
         let conn = self.lock_conn()?;
         undo::undo_operation(&conn, &self.safety, &self.move_config, op_id, options)
+    }
+
+    pub fn delete_history(&self, batch_id: Option<BatchId>) -> Result<usize, AppError> {
+        // Serialize with execute/undo. The FK cascades remove only journal rows.
+        let conn = self.lock_conn()?;
+        let count = conn.execute(
+            "DELETE FROM batches
+             WHERE (?1 IS NULL OR batch_id = ?1)
+               AND status IN ('completed','undone') AND review_ops = 0
+               AND NOT EXISTS (
+                   SELECT 1 FROM journal_ops o WHERE o.batch_id = batches.batch_id
+                   AND o.status NOT IN ('committed','undone')
+               )",
+            params![batch_id.map(|id| id.to_string())],
+        )?;
+        if batch_id.is_some() && count == 0 {
+            return Err(AppError::ValidationError(
+                "Batch unavailable or still needs attention. Refresh the ledger.".into(),
+            ));
+        }
+        Ok(count)
     }
 
     pub fn list_history_batches(
@@ -1840,6 +2014,14 @@ impl MoveJournal {
             ops.push(raw.into_operation_record()?);
         }
         Ok((batch, ops))
+    }
+
+    pub fn history_for_path(&self, path: &Path) -> Result<Vec<OperationRecord>, AppError> {
+        let conn = self.lock_conn()?;
+        let mut stmt=conn.prepare(&format!("{SELECT_RAW_JOURNAL_OP} WHERE source_path=?1 OR dest_path=?1 OR restored_path=?1 ORDER BY op_id DESC LIMIT 50"))?;
+        stmt.query_map(params![path.to_string_lossy()], RawJournalOp::from_row)?
+            .map(|op| op?.into_operation_record())
+            .collect()
     }
 
     pub fn get_operation(&self, op_id: OperationId) -> Result<OperationRecord, AppError> {

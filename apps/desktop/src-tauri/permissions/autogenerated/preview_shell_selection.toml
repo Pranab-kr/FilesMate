@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-preview-shell-selection"
+description = "Enables the preview_shell_selection command without any pre-configured scope."
+commands.allow = ["preview_shell_selection"]
+
+[[permission]]
+identifier = "deny-preview-shell-selection"
+description = "Denies the preview_shell_selection command without any pre-configured scope."
+commands.deny = ["preview_shell_selection"]

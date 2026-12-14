@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-set-watcher-paused"
+description = "Enables the set_watcher_paused command without any pre-configured scope."
+commands.allow = ["set_watcher_paused"]
+
+[[permission]]
+identifier = "deny-set-watcher-paused"
+description = "Denies the set_watcher_paused command without any pre-configured scope."
+commands.deny = ["set_watcher_paused"]

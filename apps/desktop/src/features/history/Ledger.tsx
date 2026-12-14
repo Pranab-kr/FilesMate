@@ -1,11 +1,14 @@
 import { useEffect, useState } from "react"
 import { Collapsible } from "@base-ui/react/collapsible"
+import { Dialog } from "@base-ui/react/dialog"
 import { Input } from "@base-ui/react/input"
 import { ArrowUpRight, BookOpen, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react"
 import { Button, ErrorMessage } from "../../components/ui/controls"
 import { errorMessage } from "../../lib/error"
-import { isBrowserPreview, listHistoryBatches } from "../../lib/ipc"
-import type { BatchSummary, ListHistoryBatchesResponse } from "../../lib/types"
+import { batchDetails, deleteHistory, isBrowserPreview, listHistoryBatches, undoBatch, undoOperation } from "../../lib/ipc"
+import { useDesktopEvent } from "../../lib/events"
+import type { BatchSummary, ListHistoryBatchesResponse, UndoReport, UndoOptions } from "../../lib/types"
+import { Operations, UndoFeedback } from "./Undo"
 
 function EmptyLedger() {
   return (
@@ -34,7 +37,7 @@ function EmptyLedger() {
   )
 }
 
-function BatchRow({ batch }: { batch: BatchSummary }) {
+function BatchRow({ batch, undo, busy, remove }: { batch: BatchSummary; undo?: (id?: string) => void; busy: boolean; remove: () => void }) {
   const date = new Date(batch.createdAt)
   const tone = batch.failedOps || batch.reviewOps ? "caution" : batch.undoneAt ? "undone" : "positive"
   return (
@@ -57,19 +60,69 @@ function BatchRow({ batch }: { batch: BatchSummary }) {
             {" · "}{batch.failedOps} failed · {batch.reviewOps} for review</p>
           {batch.undoneAt && <p>Undone <time dateTime={batch.undoneAt}>{batch.undoneAt}</time></p>}
           <code>{batch.batchId}</code>
+          {undo && <Operations batchId={batch.batchId} undo={undo} busy={busy} />}
+          {undo && !batch.reviewOps && ["completed", "undone"].includes(batch.status) &&
+            <Button size="small" disabled={busy} onClick={remove}>Delete history</Button>}
         </Collapsible.Panel>
       </Collapsible.Root>
     </li>
   )
 }
 
-export function Ledger({ expanded, onOpen }: { expanded: boolean; onOpen: () => void }) {
+export function Ledger({ expanded, onOpen, trayReport }: { expanded: boolean; onOpen: () => void; trayReport?: UndoReport }) {
   const limit = expanded ? 12 : 3
   const [query, setQuery] = useState("")
   const [offset, setOffset] = useState(0)
   const [revision, setRevision] = useState(0)
   const [page, setPage] = useState<ListHistoryBatchesResponse>()
   const [error, setError] = useState<string>()
+  const [report, setReport] = useState<UndoReport>()
+  const [splitBatch, setSplitBatch] = useState("")
+  const [modified, setModified] = useState(new Set<string>())
+  const [busy, setBusy] = useState(false)
+  const [deleting, setDeleting] = useState<BatchSummary | "all">()
+  const [notice, setNotice] = useState("")
+  async function removeHistory() {
+    if (!deleting || busy) return
+    setBusy(true)
+    setNotice("")
+    try {
+      const count = await deleteHistory(deleting === "all" ? "all" : { batch: deleting.batchId })
+      if (deleting === "all" || report?.batchId === deleting.batchId) setReport(undefined)
+      setNotice(count ? `Deleted history for ${count} ${count === 1 ? "batch" : "batches"}. Files stayed in place.` : "No completed or undone batches to clear.")
+      setRevision(n => n + 1)
+    } catch (err) { setError(errorMessage(err)) }
+    finally { setDeleting(undefined); setBusy(false) }
+  }
+  useDesktopEvent("watcher:auto_applied", () => setRevision(n => n + 1))
+  useEffect(() => {
+    if (!trayReport) return
+    let active = true
+    void batchDetails(trayReport.batchId).then(({ operations }) => {
+      if (active && operations.some(op => op.opKind === "create_output")) setSplitBatch(trayReport.batchId)
+    }).catch(() => undefined).finally(() => {
+      if (active) { setModified(new Set()); setReport(trayReport); setRevision(n => n + 1) }
+    })
+    return () => { active = false }
+  }, [trayReport])
+
+  async function undo(batchId: string, opId?: string, options?: UndoOptions) {
+    setBusy(true)
+    if (page?.batches.some(b => b.batchId === batchId && b.triggerSource === "pdf_split")) setSplitBatch(batchId)
+    try {
+      const result = opId ? await undoOperation(opId, options) : await undoBatch(batchId)
+      if (!options) setModified(new Set())
+      else if (opId && options.allowModified) setModified(previous => new Set(previous).add(opId))
+      if (options && report) {
+        result.conflicts.push(...report.conflicts.filter(item => item.opId !== opId))
+        result.restored.push(...report.restored)
+        result.failed.push(...report.failed)
+      }
+      setReport(result)
+      setRevision(n => n + 1)
+    } catch (err) { setReport(undefined); setError(errorMessage(err)) }
+    finally { setBusy(false) }
+  }
 
   useEffect(() => {
     let active = true
@@ -102,6 +155,7 @@ export function Ledger({ expanded, onOpen }: { expanded: boolean; onOpen: () => 
       <div className="tool-heading">
         <BookOpen />
         <Heading id="ledger-title">{expanded ? "Undo Ledger" : "Move Journal"}</Heading>
+        {expanded && <Button disabled={busy || !page?.total || !!query.trim()} onClick={() => setDeleting("all")}>Clear history</Button>}
         {expanded
           ? <Button onClick={() => setRevision(value => value + 1)} disabled={!page && !error}>
               <RefreshCw size={14} /> Refresh
@@ -114,7 +168,7 @@ export function Ledger({ expanded, onOpen }: { expanded: boolean; onOpen: () => 
         <>
           <p className="description">{isBrowserPreview()
             ? "Browser preview shows an empty ledger. Open FilesMate on desktop to read your local journal."
-            : "Read-only history from the local SQLite write-ahead journal."}</p>
+            : "Expand a batch to restore all files or undo one move. FilesMate checks for changes first."}</p>
           <div className="field">
             <Search size={17} />
             <Input type="search" aria-label="Search batches" placeholder="Search batches…"
@@ -123,6 +177,28 @@ export function Ledger({ expanded, onOpen }: { expanded: boolean; onOpen: () => 
           </div>
         </>
       )}
+      {notice && <p role="status">{notice}</p>}
+      <Dialog.Root open={!!deleting} onOpenChange={open => { if (!open && !busy) setDeleting(undefined) }}>
+        <Dialog.Portal><Dialog.Backdrop className="rules-backdrop" />
+          <Dialog.Popup className="rules-popup">
+            <Dialog.Title>{deleting === "all" ? "Clear history across all pages?" : "Delete this batch’s history?"}</Dialog.Title>
+            <Dialog.Description>
+              {deleting === "all" && "Only completed and undone batches will be removed. Active and unresolved batches stay in the ledger. "}
+              Files stay in place. You permanently lose the ability to undo these changes in FilesMate.
+            </Dialog.Description>
+            {deleting && deleting !== "all" && <p className="break-all">{deleting.watchedRoot} · {new Date(deleting.createdAt).toLocaleString()}</p>}
+            <div className="flow">
+              <Button disabled={busy} onClick={() => setDeleting(undefined)}>Cancel</Button>
+              <Button disabled={busy} variant="solid" onClick={() => void removeHistory()}>Delete permanently</Button>
+            </div>
+          </Dialog.Popup>
+        </Dialog.Portal>
+      </Dialog.Root>
+      {report && <UndoFeedback report={report} split={report.batchId === splitBatch} modified={modified} busy={busy} close={() => setReport(undefined)}
+        retry={item => void undo(report.batchId, item.opId, {
+          allowModified: item.conflict.kind === "destinationModified" || modified.has(item.opId),
+          onSourceConflict: item.conflict.kind === "sourceOccupied" ? "restoreWithSuffix" : "skip",
+        })} />}
       {error ? <ErrorMessage error={error}>
         <Button size="small" onClick={() => setRevision(value => value + 1)}>Retry</Button>
       </ErrorMessage> : !page ? <p className="description" role="status">Reading journal…</p>
@@ -132,7 +208,9 @@ export function Ledger({ expanded, onOpen }: { expanded: boolean; onOpen: () => 
         : (
           <>
             <ul className="batches">
-              {page.batches.map(batch => <BatchRow batch={batch} key={batch.batchId} />)}
+              {page.batches.map(batch => <BatchRow batch={batch} key={batch.batchId} busy={busy}
+                remove={() => setDeleting(batch)}
+                undo={expanded ? id => void undo(batch.batchId, id) : undefined} />)}
             </ul>
             {expanded && (
               <div className="pagination flex items-center justify-end gap-2">

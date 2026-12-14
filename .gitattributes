@@ -4,5 +4,7 @@
 *.bat text eol=crlf
 *.cmd text eol=crlf
 *.png binary
+*.onnx binary
+*.pdf binary
 *.ico binary
 *.woff2 binary

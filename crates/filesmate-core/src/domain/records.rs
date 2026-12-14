@@ -94,7 +94,9 @@ impl SafetyCheckResult {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum WatchMode {
+    #[serde(alias = "QueueOnly")]
     QueueOnly,
+    #[serde(alias = "AutoApplyHighConfidence")]
     AutoApplyHighConfidence,
 }
 

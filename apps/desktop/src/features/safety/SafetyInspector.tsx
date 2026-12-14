@@ -51,7 +51,6 @@ export function SafetyInspector({ expanded, onOpen }: { expanded: boolean; onOpe
   const [result, setResult] = useState<SafetyCheckResult>()
   const [error, setError] = useState<string>()
   const input = useRef<HTMLInputElement>(null)
-  const report = useRef<HTMLDivElement>(null)
   const { path, watchedRoot } = draft
   const ready = !!path.trim()
 
@@ -78,13 +77,6 @@ export function SafetyInspector({ expanded, onOpen }: { expanded: boolean; onOpe
       window.clearTimeout(timer)
     }
   }, [draft, path, watchedRoot, ready])
-
-  useEffect(() => {
-    // Reveal explicit checks on short windows without moving the view as the user types.
-    if (draft.immediate && (result || error)) {
-      report.current?.scrollIntoView?.({ block: "nearest" })
-    }
-  }, [draft.immediate, result, error])
 
   const Heading = expanded ? "h1" : "h2"
   return (
@@ -145,7 +137,7 @@ export function SafetyInspector({ expanded, onOpen }: { expanded: boolean; onOpe
           </Hint>
         ))}
       </div>
-      <div className="inspection-report" ref={report}>
+      <div className="inspection-report" aria-live="polite">
         {error ? <ErrorMessage error={error} /> : result ? <>
           <PathAnatomy path={path} reason={result.reason} />
           <Verdict result={result} />

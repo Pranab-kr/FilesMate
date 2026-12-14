@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-split-pdf-execute"
+description = "Enables the split_pdf_execute command without any pre-configured scope."
+commands.allow = ["split_pdf_execute"]
+
+[[permission]]
+identifier = "deny-split-pdf-execute"
+description = "Denies the split_pdf_execute command without any pre-configured scope."
+commands.deny = ["split_pdf_execute"]

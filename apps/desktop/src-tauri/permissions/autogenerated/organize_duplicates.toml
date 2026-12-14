@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-organize-duplicates"
+description = "Enables the organize_duplicates command without any pre-configured scope."
+commands.allow = ["organize_duplicates"]
+
+[[permission]]
+identifier = "deny-organize-duplicates"
+description = "Denies the organize_duplicates command without any pre-configured scope."
+commands.deny = ["organize_duplicates"]

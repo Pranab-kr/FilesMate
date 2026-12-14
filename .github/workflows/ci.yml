@@ -1,6 +1,12 @@
 name: CI (Windows & Linux)
 
 on:
+  workflow_dispatch:
+    inputs:
+      real_models:
+        description: Download the two pinned packs to temporary test directories and exercise inference
+        type: boolean
+        default: false
   push:
     branches: [main]
   pull_request:
@@ -62,6 +68,14 @@ jobs:
       - name: Rust formatting check
         run: cargo fmt --all -- --check
 
+      - name: Check the parser's offline dependency boundary
+        shell: pwsh
+        run: |
+          $tree = cargo tree --locked -p filesmate-worker -e normal --prefix none
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $network = $tree | Select-String '^(reqwest|ureq|hyper|curl|curl-sys|native-tls|rustls|openssl|openssl-sys|socket2|tokio|quinn|tauri) '
+          if ($network) { throw "Unexpected network or desktop dependency in the worker $network" }
+
       - name: Rust Clippy (deny warnings — production & all targets)
         run: |
           cargo clippy -p filesmate-core --lib -- -D warnings
@@ -70,8 +84,16 @@ jobs:
       - name: Rust workspace tests (including crash recovery & Tauri ACL tests)
         run: |
           cargo test --workspace
+          cargo test -p filesmate-core --features onnx
+          cargo test -p filesmate-core --no-default-features --test index_search
           cargo test -p filesmate-core crash
           cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+
+      - name: Real OCR and embedding fixtures (manual opt-in)
+        if: github.event_name == 'workflow_dispatch' && inputs.real_models
+        env:
+          FILESMATE_TEST_DOWNLOAD: "1"
+        run: cargo test -p filesmate-core --features onnx --test ocr --test index_search -- --ignored
 
       - name: Build Tauri desktop host binary
         run: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml

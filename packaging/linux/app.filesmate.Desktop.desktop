@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=FilesMate
+Comment=Organize and search your local files
+Exec=filesmate-desktop --organize %F
+Icon=app.filesmate.Desktop
+Categories=Utility;FileTools;
+Terminal=false
+StartupNotify=true

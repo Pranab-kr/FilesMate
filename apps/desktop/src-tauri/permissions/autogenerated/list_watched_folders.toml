@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-list-watched-folders"
+description = "Enables the list_watched_folders command without any pre-configured scope."
+commands.allow = ["list_watched_folders"]
+
+[[permission]]
+identifier = "deny-list-watched-folders"
+description = "Denies the list_watched_folders command without any pre-configured scope."
+commands.deny = ["list_watched_folders"]

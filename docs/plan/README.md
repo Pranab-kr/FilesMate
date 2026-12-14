@@ -1,6 +1,6 @@
 # FilesMate — Engineering Plan & Product Blueprint
 
-> **Privacy-first, 100% local AI file organizer, smart renamer, semantic searcher, and document assistant for Windows and Linux desktops.**
+> **Local file organization, smart renaming, search and PDF tools for Windows and Linux desktops.**
 
 ---
 
@@ -70,8 +70,91 @@ FilesMate is built incrementally across six verifiable implementation phases fol
 | --- | --- | --- | --- | --- |
 | **Phase 0** | Architecture & Planning Blueprint | Complete specifications in `docs/plan/` (`README`, `ARCHITECTURE`, `AI_PIPELINE`, `SAFETY_AND_UNDO`, `PHASES`) | `xhigh` | **Done** |
 | **Phase 1** | Workspace Scaffold, Core Domain, File Safety & SQLite WAL Move Journal | Compiling Rust workspace + minimal Tauri v2 shell, safety guardrails, atomic move & batch/per-file undo journal | `xhigh` | **Done** |
-| **Phase 2** | Isolated Extraction Worker, Deterministic Classifier, Rules Engine & Smart `NameBuilder` | Crash-isolated `filesmate-worker` (length-prefixed JSON), rules & heuristic extraction, `DecisionTrace` (*"Why This Name?"*), Practice Folder demo & dry-run proposals | `xhigh` | Not Started |
-| **Phase 3** | SQLite `IndexStore` (FTS5 + Vectors), Tier-1 ONNX, Tier-2 OCR & Model Manager | Hybrid search index (`items` + `chunks` + FTS5 + `vec0`), calibrated ONNX classifier (`ort`), RapidOCR baseline + optional `Windows.Media.Ocr`, local embeddings & verified pack manager | `xhigh` | Not Started |
-| **Phase 4** | Cross-Platform `FolderWatcher`, Tray/Notifications & Full Interactive Desktop UI | Settle-debounced watcher daemon, Windows/Linux tray & notifications, full React 19 UI (Onboarding, Queue, Rename, History/Undo, Search, Rules) | `high` | Not Started |
-| **Phase 5** | Tier-3 Multimodal AI (`llama.cpp` + `whisper.cpp`), Grounded Q&A, NL Rules & PDF Splitter | Local VLM/LLM with GBNF schemas, audio/video transcription, grounded RAG (*"Not in these files"*), NL rule compiler, PDF splitter & summarizer | `xhigh` | Not Started |
-| **Phase 6** | Spending Insights, Tax Export, Clean Up Analyzer, OS Context Menus & Release Packaging | Multi-currency spending dashboard, CSV/Tax ZIP export, installer/duplicate/burst cleanup, Windows & Linux context menus, release builds | `high` | Not Started |
+| **Phase 2** | Isolated Extraction Worker, Deterministic Classifier, Rules Engine & Smart `NameBuilder` | Crash-isolated `filesmate-worker` (length-prefixed JSON), rules & heuristic extraction, `DecisionTrace` (*"Why This Name?"*), Practice Folder demo & dry-run proposals | `xhigh` | **Reviewed and fixed** |
+| **Phase 3** | SQLite `IndexStore` (FTS5 + Vectors), Tier-1 ONNX, Tier-2 OCR & Model Manager | Hybrid search index (`items` + `chunks` + FTS5 + `vec0`), calibrated ONNX classifier (`ort`), RapidOCR baseline + optional `Windows.Media.Ocr`, local embeddings & verified pack manager | `xhigh` | Backend implemented, release validation pending |
+| **Phase 4** | Cross-Platform `FolderWatcher`, Tray/Notifications & Full Interactive Desktop UI | Settle-debounced watcher daemon, Windows/Linux tray & notifications, full React 19 UI (Onboarding, Queue, Rename, History/Undo, Search, Rules) | `high` | Implemented, native desktop validation pending |
+| **Phase 5** | Tier-3 Multimodal AI (`llama.cpp` + `whisper.cpp`), Grounded Q&A, NL Rules & PDF Splitter | Local VLM/LLM with GBNF schemas, audio/video transcription, grounded RAG (*"Not in these files"*), NL rule compiler, PDF splitter & summarizer | `xhigh` | Implemented; real-runtime, Linux and independent validation pending |
+| **Phase 6** | Spending Insights, Tax Export, Clean Up Analyzer, OS Context Menus & Release Packaging | Multi-currency spending dashboard, CSV/Tax ZIP export, installer/duplicate/burst cleanup, Windows & Linux context menus, release builds | `high` | Implemented; Windows packages built. Signing, native menu checks and Linux validation pending |
+
+### Try Smart Rename in Phase 2
+
+Run `pnpm --dir apps/desktop tauri dev` from the workspace root. The desktop build stages the local parser automatically. The desktop host and worker share the frame format and read-only file access code in `crates/filesmate-worker-api`.
+
+1. Open **Smart Rename → Try a practice folder → Create and scan**. FilesMate adds eight samples to `Documents/FilesMate Practice` by default. Choose a different parent if needed. Existing files stay intact.
+2. Expand **Why this name?** and select a name part to see the source text or metadata. **Customize the name template** previews names in the original folders and preserves the extensions. **Reset to scan** brings back the suggested folder structure.
+3. In **Rules**, test a draft against top-level files in the selected folder. Save and reorder rules, then scan again to see their effect. The first matching rule wins.
+
+Scanning and testing leave the selected files untouched. Saved rules and the list of files that failed parsing stay in the local app data directory. A repaired file can be scanned again. Phase 4 adds explicit approval and undo.
+
+For images, `{time}` keeps the capture clock from EXIF or a timestamped filename, and `{camera}` uses the camera make and model. Missing tokens are skipped. A screenshot named `Screenshot 2025-11-27 183944.png` can become `2025-11-27_18-39-44_Screenshot_Project_Dashboard.png` when RapidOCR reads a short, high-confidence heading. Dates printed inside the screenshot do not override its capture date.
+
+### Phase 2 review
+
+Reviewed the extraction boundary, crash recovery, quarantine, rules, naming and practice-folder workflow. Two regression tests exposed problems in rule normalization and rename previews. Blank predicates now fail validation before a draft can broaden during normalization. Rename previews reject duplicate inputs and incomplete downloads. The desktop integration suite also exercises restoring the original practice files after deleting and recreating the search database.
+
+### Phase 3 backend
+
+The desktop host exposes the seven Phase 3 commands through the main window. The TypeScript wrappers live in [ipc.ts](../../apps/desktop/src/lib/ipc.ts).
+
+1. Call `reindexFolder(folderPath)` on a permitted folder. Listen for `index:progress` and `index:completed` using the returned job ID. Reindexing reruns extraction to verify file hashes, skips unchanged chunks and embeddings, and removes stale paths after a complete traversal. A missing `index.db` is recreated on open. Reindex the desired folders to repopulate it.
+2. Call `searchFiles(query, mode, filters, limit)`. Keyword search uses FTS5. Hybrid combines BM25 with cosine ranking using reciprocal rank fusion. Semantic and hybrid requests fall back to keyword search when there is no usable embedding index.
+3. Use `listModelPacks()` for the offline catalog. Only `downloadModelPack(packId)` initiates HTTP. The pinned IDs are `rapidocr` and `bge-small-en-v1.5`. Interrupted downloads resume on retry. Explicit cancellation clears staging. Listen for `model:download_progress` and `model:status_changed`. Reindex after changing packs to update search content and embeddings. Pack removal leaves indexed text and OCR cache entries on disk.
+4. The desktop enables the core's `onnx` feature. The [training script](../../scripts/train_tier1.py) builds a lightweight 22-class English baseline from synthetic data using NumPy and ONNX. The calibrator accepts 40 features. Only six distribution features have fitted coefficients in this baseline. The held-out scores in [the manifest](../../crates/filesmate-core/src/classify/tier1/tier1_manifest.json) measure synthetic category accuracy and calibration. They do not measure real-world rename acceptance. Classifier-only suggestions and OCR-based proposals require review.
+
+The parser runs RapidOCR in a supervised process. Scanned PDF support currently uses the largest embedded JPEG or supported raw/Flate RGB or grayscale image per selected page. Complex page layouts and other encodings need a full renderer. Set `FILESMATE_WINDOWS_OCR=1` to try Windows OCR with package identity and an installed language. RapidOCR remains the fallback. The catalog is compiled into the app. Changing the pinned revisions requires rebuilding the app.
+
+**Verification** - Run the Phase 3 commands in [PHASES.md](PHASES.md) plus `cargo test -p filesmate-core --no-default-features --test index_search` for the vector fallback. The following opt-in PowerShell checks use temporary directories and download the two pinned packs. Alternatively set `FILESMATE_TEST_MODELS` to a test root containing `data/models` for offline inference tests.
+
+```powershell
+$env:FILESMATE_TEST_DOWNLOAD = "1"
+cargo test -p filesmate-core --features onnx --test ocr --test index_search -- --ignored
+Remove-Item Env:FILESMATE_TEST_DOWNLOAD
+cargo test -p filesmate-core --features onnx --lib live_download -- --ignored
+```
+
+Windows development builds have been exercised locally. Linux and packaged Windows OCR remain unverified. The Windows/Linux workflow offers the real model tests through its manual input.
+
+### Phase 4 desktop walkthrough
+
+Run `pnpm --dir apps/desktop tauri dev` from the workspace root.
+
+1. Choose **Try practice files**, then **Create and scan**. Expand a suggestion to see its evidence. Edit the filename or preview a template, select the files you want, and approve. You can also drop files onto **Smart Rename**. Each source folder has its own journal batch.
+2. Expand a batch in **Undo Ledger** to undo one file or the whole batch. Changed files and occupied source paths require a separate decision. The journal checks the preview identity, size, modification time and BLAKE3 digest before moving a file.
+3. In **Settings**, choose **Review only** (the default) or **Automatic · high confidence** before adding a folder. Watching covers new and modified top-level files while FilesMate runs. The default settle delay is two seconds, configurable from one to ten seconds. Review-only folders always override automatic rules. Use **Queue** for approval or rejection. Removing a watch clears its pending suggestions and leaves the files in place.
+4. Folder settings and pause states persist. Pending suggestions are held in memory. After quitting, use **Scan folder** to review existing files. The tray provides queue, pause, undo and quit controls. If a Linux tray host is unavailable, closing the window exits the app. Notification actions depend on desktop support.
+5. In **File Search**, browse a directory or choose **Index folder** to include content in local searches. Cancelling an index job stops between files and keeps indexed results. Reindex after changes to paths or installed packs. **Settings** provides optional pack downloads, disk usage and worker diagnostics.
+
+Windows automated coverage includes real filesystem events, the parser, Tauri IPC, journal operations, and UI component tests. A native Windows smoke test opened Queue, File Search and Settings, checked close-to-tray, and approved and undid eight practice files. All eight original paths and SHA-256 hashes matched after undo. Notification actions, Linux X11/Wayland, native scrolling performance and the independent review gate still need validation.
+
+### Phase 5 — Content names, transcription and PDF splitting
+
+**PDF splitting works without a model.** In **Split PDF → Choose PDF**, select an unencrypted PDF (2–256 pages, up to 50 MiB). Check suggested boundaries, add splits or merge adjacent ranges, and edit output names. For image-only scans, installing RapidOCR enables boundary hints on the first 32 pages. Without readable text, add the boundaries manually. **Create PDFs** publishes 2–64 parts beside the original, without annotations or bookmarks. **Undo Ledger → Undo batch** removes unchanged parts only.
+
+**Smart Rename and keyword search work without any downloads.** Settings recommends **Tier 2** on machines with at least 12,000 MiB RAM. This means RapidOCR (read text in screenshots and scans) and BGE Small (find files by meaning) are a good fit. Both packs run in FilesMate without extra executables. The tier is a hardware recommendation, not a rename quality score.
+
+**Settings → AI on this device** installs selected models on request. Windows x64 setup includes verified engines. Existing SmolVLM2 users can select **Add GPU support** and restart from the tray. The 39 MB engine upgrade reuses the verified model. Pause all tasks or pause individual ones. For custom engines and other platforms, set the variables below to the absolute executable path and trusted 64-hex SHA-256 digest, then quit FilesMate from the tray and reopen it.
+
+| Runtime | Executable path variable | Trusted digest variable | Feature |
+| --- | --- | --- | --- |
+| `llama-server` (llama.cpp) | `FILESMATE_LLAMA_SERVER` | `FILESMATE_LLAMA_SERVER_SHA256` | SmolVLM for images and scanned pages (8 GB RAM) |
+| `whisper-cli` | `FILESMATE_WHISPER_CLI` | `FILESMATE_WHISPER_CLI_SHA256` | Whisper Base English (4 GB RAM) |
+
+Windows uses llama.cpp `b13171` (Vulkan with CPU fallback) and whisper.cpp `b5907` (CPU). Image analysis prefers a recognized dedicated GPU with at least 2800 MiB free. It suggests a short description of the main subject, not an inventory of objects. Check the result before approval. Each engine belongs to its model. Removing one leaves the other and externally configured installations intact.
+
+1. Index folders in **File Search**. With Whisper configured, indexing also decodes the first 180 seconds of supported audio tracks. Codec support depends on Symphonia; unsupported tracks fall back to metadata. Reindex after installing or removing packs.
+2. In **Smart Rename**, scan a folder, select files and choose **Suggest names from content**. Document headings, embedded titles and invoice/receipt vendors are read locally. SmolVLM can describe an image or the first page of a scanned PDF. Check the results before selecting files for approval.
+3. For a consistent name pattern, edit **Customize the name template** and press **Preview template** or Enter. Try `Trip_{counter}_{original}.{ext}`. Missing fields are skipped. Review the new names in their original folders.
+
+For live checks set `FILESMATE_TEST_MODELS` to an isolated root with `data/models`, or set `FILESMATE_TEST_DOWNLOAD=1` to download temporary copies. Set `FILESMATE_TEST_IMAGE` to a sample PNG, `FILESMATE_TEST_AUDIO` to a speech fixture and `FILESMATE_TEST_PHRASE` to words in its first three minutes. Run `cargo test -p filesmate-core --test speech --test vision -- --ignored`.
+
+### Phase 6 — Insights, cleanup and desktop integration
+
+1. In **File Search**, index a folder containing invoices and receipts. Open **Insights** and choose a date range or folder. Select a currency, then a month, vendor or category to see its receipts. Select a receipt to inspect the indexed source. Undated documents are excluded when a date bound is set.
+2. **Export CSV** and **Tax Pack ZIP** use the date and folder filters across all currencies, independent of the selected chart bar. Choose a new filename. CSV supports an optional UTF-8 BOM. The ZIP includes `summary.csv`, `manifest.json` and copies grouped by currency and document category. If a receipt changed, reindex it before exporting.
+3. **Clean Up → Choose folder → Analyze folder** scans without changing files. The age setting uses last modification time; installer detection is limited to Downloads. Exact duplicates and similar photos are grouped independently of age. The suggested photo keeper prioritizes resolution, then sharpness. Review the choices and leave at least one unchanged file per group.
+4. **Move to Duplicates** records undoable moves under the selected root. **Review trash** opens a separate confirmation. Restore trashed files from the OS Trash or Recycle Bin, not the Undo Ledger.
+5. In **Settings → File manager menus**, install or remove classic Explorer, Nautilus Scripts, Dolphin or Thunar actions for the current user. Organize and Smart Rename open previews. Use a native Linux build for host menus. Windows 11 modern menus use the [signed MSIX deployment procedure](../../packaging/windows/README.md).
+
+The header folder opens on hover or keyboard focus and returns to Overview on activation. The workspace scrolls inside a fixed frame. **Reduce motion** disables the folder, panel, chart and dialog animations. The initial setting follows the OS.
+
+See the [release checks](PHASES.md#desktop-release-checklist) for remaining platform validation.

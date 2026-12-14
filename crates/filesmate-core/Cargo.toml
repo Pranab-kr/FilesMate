@@ -8,13 +8,29 @@ description = "Pure Rust domain, safety guardrails, and SQLite WAL move/undo jou
 
 # INVARIANT: filesmate-core must NEVER depend on tauri.
 [features]
-default = []
+default = ["vec"]
+vec = ["dep:sqlite-vec"]
+onnx = ["dep:ort", "dep:tokenizers"]
 test-hooks = []
 
 [dependencies]
+csv = "1.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+sha2 = "0.10"
+getrandom = "0.3"
+sqlite-vec = { version = "=0.1.7", optional = true }
+ort = { workspace = true, optional = true }
+tokenizers = { version = "0.22", default-features = false, features = ["fancy-regex"], optional = true }
+ureq = "3"
+tempfile = { workspace = true }
+filesmate-worker-api = { path = "../filesmate-worker-api" }
 blake3 = { workspace = true }
 chrono = { workspace = true }
 directories = { workspace = true }
+glob = "0.3"
+num_cpus = "1"
+notify = "8"
+regex = "1"
 rusqlite = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -27,7 +43,7 @@ unicode-normalization = { workspace = true }
 uuid = { workspace = true }
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { workspace = true }
+windows-sys = { workspace = true, features = ["Win32_System_SystemInformation","Win32_NetworkManagement_IpHelper","Win32_Networking_WinSock"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 libc = { workspace = true }
@@ -35,4 +51,3 @@ libc = { workspace = true }
 [dev-dependencies]
 filesmate-core = { path = ".", features = ["test-hooks"] }
 proptest = { workspace = true }
-tempfile = { workspace = true }

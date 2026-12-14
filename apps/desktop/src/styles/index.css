@@ -1,6 +1,8 @@
 @import "tailwindcss" source("..");
 @import "./shell.css";
 @import "./workspace.css";
+@import "./rename.css";
+@import "./desktop.css";
 
 @font-face {
   font-family: Geist;
@@ -119,12 +121,28 @@
   strong { font-weight: 600; }
 }
 
+.button, .theme-switch button, .index-tab, .file-row, .field, .toggle, .folio, .health-stats, .review-bar {
+  transition: color 160ms ease, background-color 200ms ease, border-color 180ms ease,
+    box-shadow 180ms ease, opacity 160ms ease, transform 150ms cubic-bezier(.2,.8,.3,1);
+}
 .button {
-  transition: transform 120ms ease;
   white-space: nowrap;
 }
-
-.button:active:not(:disabled) { transform: translateY(1px); }
+.button:active:not(:disabled) { transform: scale(.97); }
+.full-sheet > :not([hidden]), .health, .tools {
+  animation: page-in 250ms cubic-bezier(.2,.75,.25,1);
+}
+@keyframes page-in { from { opacity: .35; transform: translateY(6px); } }
+.inspection-report > *, .review-bar, .practice-notice, .metadata, .error, .tooltip,
+.ledger [data-open][role=region], details[open] > :not(summary) {
+  animation: reveal-source 190ms ease-out;
+}
+.rules-backdrop { animation: dim-in 170ms ease-out; }
+@keyframes dim-in { from { opacity: 0; } }
+.rules-popup { animation: dialog-in 220ms cubic-bezier(.2,.8,.3,1); }
+@keyframes dialog-in { from { opacity: .25; transform: translate(-50%, -48%) scale(.985); } }
+.spending-charts rect:last-child { transform-origin: left; animation: grow-bar 360ms cubic-bezier(.2,.8,.3,1); }
+@keyframes grow-bar { from { transform: scaleX(0); } }
 .btn-paper, .btn-chip {
   background: linear-gradient(var(--field), var(--soft));
   color: var(--ink);
@@ -232,7 +250,7 @@
   scroll-behavior: auto !important;
 }
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
+  :root:not([data-motion="normal"]) *, :root:not([data-motion="normal"]) *::before, :root:not([data-motion="normal"]) *::after {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;

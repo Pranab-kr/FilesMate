@@ -33,6 +33,10 @@
 }
 .health-copy h1 { margin: 20px 0 4px; }
 .health-copy em { color: var(--green); font-weight: 470; }
+.archive-sheet { transition: transform 280ms cubic-bezier(.2,.7,.3,1); }
+.health-hero:has(.btn-solid:is(:hover, :focus-visible)) .archive-sheet { transform: translate(-4px, -12px); }
+.hero-actions .btn-solid svg { transition: transform 180ms ease-out; }
+.hero-actions .btn-solid:hover svg { transform: translateX(3px); }
 .health-copy p { color: var(--text); font-size: 15px; }
 .hero-actions { margin-top: 24px; }
 .hero-actions .button { height: 38px; }
@@ -65,7 +69,7 @@
 .samples button:first-of-type svg { color: var(--danger); }
 .samples button:nth-of-type(2) svg { color: var(--amber); }
 .samples button:nth-of-type(4) svg { color: var(--green); }
-.expanded { max-width: 960px; margin-inline: auto; min-height: clamp(480px, 65vh, 700px); padding-block: var(--gutter); }
+.expanded { max-width: 1060px; margin-inline: auto; padding-block: var(--gutter); }
 .expanded .tool-heading > svg { width: 30px; height: 30px; }
 .expanded .tool-heading h1 { font-size: clamp(32px, 4vw, 46px); padding-top: 7px; }
 .expanded .description { margin: 14px 0 28px; }
