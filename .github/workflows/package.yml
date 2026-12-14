@@ -1,5 +1,15 @@
 name: Build and check desktop packages
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+    inputs:
+      appimage_only:
+        description: Build and verify only Linux x86-64 packages
+        type: boolean
+        default: false
+      source_ref:
+        description: Source tag or commit (defaults to the workflow ref)
+        required: false
+        type: string
 permissions:
   contents: read
 jobs:
@@ -7,12 +17,15 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-latest, ubuntu-24.04, ubuntu-24.04-arm]
+        os: ${{ fromJSON(inputs.appimage_only && '["ubuntu-24.04"]' || '["windows-latest","ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     env:
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.source_ref || github.sha }}
+          persist-credentials: false
       - uses: dtolnay/rust-toolchain@stable
       - uses: pnpm/action-setup@v4
         with:
@@ -45,9 +58,24 @@ jobs:
           pnpm --dir apps/desktop tauri build --bundles deb,appimage
           dpkg-deb -x target/release/bundle/deb/*.deb "$RUNNER_TEMP/deb"
           timeout 30 "$RUNNER_TEMP/deb/usr/bin/filesmate-desktop" --check-worker
-          timeout 60 target/release/bundle/appimage/*.AppImage --appimage-extract-and-run --check-worker
-      - name: Flatpak build and worker check
+      - name: Verify AppImage worker without FUSE or a graphical session
         if: runner.os == 'Linux'
+        run: |
+          cd target/release/bundle/appimage
+          timeout 60 ./*.AppImage --appimage-extract > /dev/null
+          timeout 30 ./squashfs-root/AppRun --check-worker
+          sha256sum *.AppImage | tee SHA256SUMS-linux.txt
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Linux'
+        with:
+          name: AppImage-${{ matrix.os }}
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/SHA256SUMS-linux.txt
+      - name: Flatpak build and worker check
+        if: runner.os == 'Linux' && !inputs.appimage_only
         run: |
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir packaging/linux/app.filesmate.Desktop.yml
@@ -62,5 +90,4 @@ jobs:
             target/release/bundle/msix/*.msix
             target/release/bundle/msix/FilesMateExplorer.dll
             target/release/bundle/deb/*.deb
-            target/release/bundle/appimage/*.AppImage
             target/release/bundle/*.flatpak
