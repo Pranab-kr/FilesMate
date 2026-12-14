@@ -1,0 +1,100 @@
+[
+  {
+    "packId": "bge-small-en-v1.5",
+    "version": "ea104dacec62",
+    "license": "MIT",
+    "files": [
+      {
+        "name": "model.onnx",
+        "bytes": 34014426,
+        "sha256": "6c9c6101a956d62dfb5e7190c538226c0c5bb9cb27b651234b6df063ee7dbfe4",
+        "url": "https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/ea104dacec62c0de699686887e3f920caeb4f3e3/onnx/model_quantized.onnx"
+      },
+      {
+        "name": "tokenizer.json",
+        "bytes": 711396,
+        "sha256": "d241a60d5e8f04cc1b2b3e9ef7a4921b27bf526d9f6050ab90f9267a1f9e5c66",
+        "url": "https://huggingface.co/Xenova/bge-small-en-v1.5/resolve/ea104dacec62c0de699686887e3f920caeb4f3e3/tokenizer.json"
+      }
+    ],
+    "encoder": {
+      "pooling": "cls",
+      "queryPrefix": "Represent this sentence for searching relevant passages: ",
+      "passagePrefix": ""
+    }
+  },
+  {
+    "packId": "rapidocr",
+    "version": "1cfba2e90fc9",
+    "license": "Apache-2.0",
+    "files": [
+      {
+        "name": "det.onnx",
+        "bytes": 4745517,
+        "sha256": "d2a7720d45a54257208b1e13e36a8479894cb74155a5efe29462512d42f49da9",
+        "url": "https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_det_infer.onnx"
+      },
+      {
+        "name": "cls.onnx",
+        "bytes": 585532,
+        "sha256": "e47acedf663230f8863ff1ab0e64dd2d82b838fceb5957146dab185a89d6215c",
+        "url": "https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv1/ch_ppocr_mobile_v2.0_cls_infer.onnx"
+      },
+      {
+        "name": "rec.onnx",
+        "bytes": 10857958,
+        "sha256": "48fc40f24f6d2a207a2b1091d3437eb3cc3eb6b676dc3ef9c37384005483683b",
+        "url": "https://huggingface.co/SWHL/RapidOCR/resolve/1cfba2e90fc938db55889873735088de210cc173/PP-OCRv4/ch_PP-OCRv4_rec_infer.onnx"
+      }
+    ]
+  },
+  {
+    "packId": "qwen3.5-2b",
+    "version": "f6d5376be1ed",
+    "license": "Apache-2.0",
+    "files": [{
+      "name": "model.gguf",
+      "bytes": 1280835840,
+      "sha256": "aaf42c8b7c3cab2bf3d69c355048d4a0ee9973d48f16c731c0520ee914699223",
+      "url": "https://huggingface.co/unsloth/Qwen3.5-2B-GGUF/resolve/f6d5376be1edb4d416d56da11e5397a961aca8ae/Qwen3.5-2B-Q4_K_M.gguf"
+    }]
+  },
+  {
+    "packId": "qwen2.5-3b",
+    "version": "7dabda4d13d5",
+    "license": "Qwen Research",
+    "files": [{
+      "name": "model.gguf",
+      "bytes": 2104932768,
+      "sha256": "626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d",
+      "url": "https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/7dabda4d13d513e3e842b20f0d435c732f172cbe/qwen2.5-3b-instruct-q4_k_m.gguf"
+    }]
+  },
+  {
+    "packId": "smolvlm",
+    "version": "e75618fdae83",
+    "license": "Apache-2.0",
+    "files": [{
+      "name": "model.gguf",
+      "bytes": 1112242368,
+      "sha256": "dc80966bd84789de64115f07888939c03abb1714d431c477dfb405517a554af5",
+      "url": "https://huggingface.co/ggml-org/SmolVLM-Instruct-GGUF/resolve/e75618fdae83145c487f1b4d8115bb02a5b58ecc/SmolVLM-Instruct-Q4_K_M.gguf"
+    }, {
+      "name": "mmproj.gguf",
+      "bytes": 592521344,
+      "sha256": "86b84aa7babf1ab51a6366d973b9d380354e92c105afaa4f172cc76d044da739",
+      "url": "https://huggingface.co/ggml-org/SmolVLM-Instruct-GGUF/resolve/e75618fdae83145c487f1b4d8115bb02a5b58ecc/mmproj-SmolVLM-Instruct-Q8_0.gguf"
+    }]
+  },
+  {
+    "packId": "whisper-base-en-q5",
+    "version": "5359861c739e",
+    "license": "MIT",
+    "files": [{
+      "name": "model.bin",
+      "bytes": 59721011,
+      "sha256": "4baf70dd0d7c4247ba2b81fafd9c01005ac77c2f9ef064e00dcf195d0e2fdd2f",
+      "url": "https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-base.en-q5_1.bin"
+    }]
+  }
+]

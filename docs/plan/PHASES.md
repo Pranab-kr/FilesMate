@@ -89,11 +89,11 @@ cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml
 - `apps/desktop/src-tauri/`: sidecar wiring for `filesmate-worker` + IPC commands (`scan_folder`, `preview_rename`, `create_practice_folder`, `list_rules`, `upsert_rule`, `delete_rule`, `reorder_rules`, `test_rule_against_folder`, `get_worker_health`, `restart_worker`)
 
 ### Acceptance Criteria
-- [ ] `filesmate-worker` parses fixture PDFs, DOCX/XLSX/PPTX, JPEG/PNG with EXIF, plain text, and ZIP archives over length-prefixed JSON stdio (`[u32 BE][UTF-8 JSON]`, `snake_case`, `4 MiB` max frame) within strict byte and memory bounds.
-- [ ] Chaos/fault tests pass: a deliberately malformed PDF, a zip bomb exceeding decompression cap, an oversized frame exceeding `4 MiB`, and a simulated worker hang/abort are cleanly caught by `filesmate_core::extract` (returning `WorkerTimeout` / `WorkerCrashed`), the worker respawns automatically, the host process stays healthy, and the offending file is recorded in `quarantine.json`.
-- [ ] Custom Rules Engine evaluates priority-ordered rules deterministically, supports dry-run testing against any folder, and persists canonically and atomically to `rules.json`.
-- [ ] `NameBuilder` produces valid, sanitized, collision-free proposed destinations and populates `DecisionTrace` (`TraceToken` entries) for 100% of proposed filenames (every token links back to an explicit source: EXIF, PDF content, filename heuristic, Learned Habit, or Rule ID).
-- [ ] Practice Folder Demo generates realistic synthetic files **outside** FilesMate's protected app-data directory (default `<UserDocuments>/FilesMate Practice`; rejects protected parents), `scan_folder` generates accurate dry-run `Proposal`s, executing a batch moves them cleanly via Phase 1's `journal`, and `undo_batch` returns `UndoReport` restoring the Practice Folder byte-for-byte.
+- [x] `filesmate-worker` parses fixture PDFs, DOCX/XLSX/PPTX, JPEG/PNG with EXIF, plain text, and ZIP archives over length-prefixed JSON stdio (`[u32 BE][UTF-8 JSON]`, `snake_case`, `4 MiB` max frame) within strict byte and memory bounds.
+- [x] Chaos/fault tests pass: a deliberately malformed PDF, a zip bomb exceeding decompression cap, an oversized frame exceeding `4 MiB`, and a simulated worker hang/abort are cleanly caught by `filesmate_core::extract` (returning `WorkerTimeout` / `WorkerCrashed`), the worker respawns automatically, the host process stays healthy, and the offending file is recorded in `quarantine.json`.
+- [x] Custom Rules Engine evaluates priority-ordered rules deterministically, supports dry-run testing against any folder, and persists canonically and atomically to `rules.json`.
+- [x] `NameBuilder` produces valid, sanitized, collision-free proposed destinations and populates `DecisionTrace` (`TraceToken` entries) for 100% of proposed filenames (every token links back to an explicit source: EXIF, PDF content, filename heuristic, Learned Habit, or Rule ID).
+- [x] Practice Folder Demo generates realistic synthetic files **outside** FilesMate's protected app-data directory (default `<UserDocuments>/FilesMate Practice`; rejects protected parents), `scan_folder` generates accurate dry-run `Proposal`s, executing a batch moves them cleanly via Phase 1's `journal`, and `undo_batch` returns `UndoReport` restoring the Practice Folder byte-for-byte.
 
 ### Automated Verification Commands
 ```powershell
@@ -129,11 +129,13 @@ pnpm --dir apps/desktop build
 - `apps/desktop/src-tauri/`: IPC commands (`search_files`, `reindex_folder`, `get_hardware_profile`, `list_model_packs`, `download_model_pack`, `cancel_model_download`, `delete_model_pack`) + `index:progress` & `model:*` events
 
 ### Acceptance Criteria
-- [ ] `index.db` is completely decoupled from `journal.db`: deleting `index.db` triggers a clean rebuild with zero impact on move history or undo; `items` + `chunks` stay transactionally synchronized with FTS5 and conditional `vec0`.
-- [ ] FTS5 search returns accurate ranked snippets in < 50 ms on a 5,000-document synthetic corpus; RRF hybrid search outperforms pure keyword search on semantic paraphrase fixture queries when the embedding pack is installed, and degrades cleanly to FTS5 (`semanticAvailable: false`) when not installed.
+- [x] `index.db` is completely decoupled from `journal.db`: deleting `index.db` triggers a clean rebuild with zero impact on move history or undo; `items` + `chunks` stay transactionally synchronized with FTS5 and conditional `vec0`.
+- [x] FTS5 search returns accurate ranked snippets in < 50 ms on a 5,000-document synthetic corpus; RRF hybrid search outperforms pure keyword search on semantic paraphrase fixture queries when the embedding pack is installed, and degrades cleanly to FTS5 (`semanticAvailable: false`) when not installed.
 - [ ] Tier-1 ONNX classifier + 40-feature confidence calibrator run in-process via `ort` and route low-confidence items strictly to `NeedsReview` (never `AutoApply`).
+  - Inference and review routing pass on Windows. The synthetic baseline fits six of the 40 inputs. Broader calibration and release validation remain open.
 - [ ] OCR integration tests verify text extraction from scanned receipt PNG/PDF fixtures using the universal RapidOCR ONNX baseline on both Linux and Windows (NSIS/unpacked dev builds), conditionally exercising `Windows.Media.Ocr` only when MSIX package identity is present, with verified cache hits on repeat runs.
-- [ ] Model Pack Manager installs verified artifacts into `models/<pack-id>/<version>/`, rejects tampered downloads (SHA-256 mismatch deletes temp artifact and emits `Error`), supports cancellation/cleanup, and makes zero outbound network requests unless the user explicitly refreshes the manifest or invokes `download_model_pack`.
+  - PNG and scanned PDF fixtures passed locally on unpacked Windows. Linux and packaged Windows still need verification.
+- [x] Model Pack Manager installs verified artifacts into `models/<pack-id>/<version>/`, rejects tampered downloads (SHA-256 mismatch deletes temp artifact and emits `Error`), supports cancellation/cleanup, and makes zero outbound network requests unless the user explicitly refreshes the manifest or invokes `download_model_pack`.
 
 ### Automated Verification Commands
 ```powershell
@@ -172,11 +174,11 @@ pnpm --dir apps/desktop build
 - `apps/desktop/src/`: `styles/`, `components/ui/` (Base UI `@base-ui/react` + Tailwind v4), `components/shared/`, `lib/ipc.ts`, `lib/types.ts`, `lib/motion.ts`, `features/{onboarding,queue,rename,history,search,browser,rules,models,settings}/`
 
 ### Acceptance Criteria
-- [ ] `FolderWatcher` integration tests prove partial browser downloads (`.crdownload` written in chunks then renamed to `.pdf`) are ignored while incomplete and processed exactly once after settling (`settle_ms = 2000` default), and verify that a folder in `QueueOnly` mode **never** auto-applies even when a matched rule enables auto-apply.
-- [ ] Pausing/resuming watcher works globally and per folder; removing a watched folder cleanly tears down OS watch handles without leaking descriptors.
+- [x] `FolderWatcher` integration tests prove partial browser downloads (`.crdownload` written in chunks then renamed to `.pdf`) are ignored while incomplete and processed exactly once after settling (`settle_ms = 2000` default), and verify that a folder in `QueueOnly` mode **never** auto-applies even when a matched rule enables auto-apply.
+- [x] Pausing/resuming watcher works globally and per folder; removing a watched folder cleanly tears down OS watch handles without leaking descriptors.
 - [ ] Tray menu reflects live queue count and watcher paused state on Windows and Linux (and gracefully skips tray without crashing when StatusNotifier is absent on Linux).
 - [ ] All core UI flows work end-to-end against the Rust backend with zero TypeScript errors, bespoke Base UI (`@base-ui/react`) archival-craft light/dark themes, subtle Windows Mica/Acrylic translucency with clean Linux WebKitGTK surfaces, **zero Radix UI and zero WebGL2/Liquid Glass dependencies**, accessible Base UI keyboard navigation, and smooth scrolling on a 5,000-row virtualized table.
-- [ ] Frontend component tests (Vitest + Testing Library) cover Review Cards (`DecisionTrace` *"Why This Name?"* breakdown), Smart Rename preview, History Undo conflict dialog, and Rules Builder validation.
+- [x] Frontend component tests (Vitest + Testing Library) cover Review Cards (`DecisionTrace` *"Why This Name?"* breakdown), Smart Rename preview, History Undo conflict dialog, and Rules Builder validation.
 
 ### Automated Verification Commands
 ```powershell
@@ -216,10 +218,14 @@ pnpm --dir apps/desktop build
 
 ### Acceptance Criteria
 - [ ] `llama-server` sidecar binds strictly to `127.0.0.1` with a random per-launch bearer token, validates startup readiness via an **authenticated inference readiness check** (not an unauthenticated `/health` endpoint), cleanly terminates on app exit (Job Object / `PDEATHSIG`), and automatically unloads after idle timeout to release memory.
+  - A real loopback fixture verifies process ownership, rejection of an open endpoint, loading retries, authenticated inference and explicit unload. Live runtime and idle timing checks remain open.
 - [ ] GBNF grammar tests verify structured JSON responses for classification, receipt extraction, and NL rule compilation never fail JSON deserialization even on quantized 3B–7B local models.
 - [ ] Grounded Q&A evaluation suite passes: responses are buffered and validated against retrieved evidence before emission; in-corpus questions return accurate answers with valid file/page citations; out-of-corpus/unanswerable or ungrounded drafts deterministically emit `"Not in these files"` (`grounded: false`) with zero leaked unverified tokens.
+  - Scope, quotes, fabricated amounts/entities, mixed claims and empty-index completion are covered offline. The quantized model evaluation is opt-in.
 - [ ] `whisper.cpp` transcribes sample audio fixtures locally, indexes timestamped text into `index.db`, and makes spoken content searchable via `search_files`.
+  - PCM conversion, segment validation and timestamped retrieval pass separately. Live speech recognition requires the configured local runtime and a spoken fixture.
 - [ ] PDF Multi-Document Splitter accurately splits a multi-document test scan PDF into separate valid PDFs without altering the original file unless explicitly approved, and supports 1-click journal undo of the split output.
+  - A three-page text PDF passed worker splitting, page-content verification, stale-preview and collision rejection, batch undo and byte-for-byte original preservation. Image-only boundary accuracy still needs validation.
 - [ ] When Tier-3 packs are not installed (or hardware lacks RAM), Tier-3 UI views present a clear opt-in install/hardware explanation while Phases 1–4 remain 100% functional, and manifest refresh / pack downloads remain strictly user-triggered (offline by default).
 
 ### Automated Verification Commands
@@ -270,9 +276,9 @@ pnpm --dir apps/desktop build
 - `packaging/`: `windows/` (sparse MSIX, `IExplorerCommand`, NSIS config), `linux/` (Flatpak manifest, AppImage desktop/metainfo, Nautilus/Dolphin/Thunar templates)
 
 ### Acceptance Criteria
-- [ ] Spending Insights tests confirm mixed-currency receipt sets (e.g., `USD`, `EUR`, `INR`) produce strictly separated currency buckets and never merge or convert amounts.
+- [x] Spending Insights tests confirm mixed-currency receipt sets (e.g., `USD`, `EUR`, `INR`) produce strictly separated currency buckets and never merge or convert amounts.
 - [ ] Exported CSV parses cleanly under strict RFC-4180 parsers (and opens with intact UTF-8 symbols in Excel when BOM is enabled); Tax Pack ZIP contains verified copies of all referenced receipts plus `summary.csv` and `manifest.json`.
-- [ ] Clean Up Analyzer accurately identifies fixture Windows/Linux installers, stale large files, exact BLAKE3 duplicates, and burst photo pairs (perceptual Hamming threshold); organizing duplicates safely moves redundant copies to `Duplicates/` via the reversible Move Journal, while explicit `trash_cleanup_items` (after user confirmation) moves selected items solely to OS Trash (`trash >= 5.4.1`, audited in `trash_audit_log`) while respecting protected path denylists.
+- [x] Clean Up Analyzer accurately identifies fixture Windows/Linux installers, stale large files, exact BLAKE3 duplicates, and burst photo pairs (perceptual Hamming threshold); organizing duplicates safely moves redundant copies to `Duplicates/` via the reversible Move Journal, while explicit `trash_cleanup_items` (after user confirmation) moves selected items solely to OS Trash (`trash >= 5.4.1`, audited in `trash_audit_log`) while respecting protected path denylists.
 - [ ] OS context menu installers/uninstallers work without elevation on Windows (HKCU + sparse MSIX registration) and Linux (Nautilus/Dolphin/Thunar), cleanly forwarding selected paths into the running desktop app.
 - [ ] Release bundle builds succeed cleanly for Windows (NSIS + MSIX) and Linux (`x86_64` and `arm64`/`aarch64` AppImage + `.deb`, plus validated Flatpak build via `flatpak-builder`) with `filesmate-worker` sidecar resolved and verified at runtime.
 
@@ -288,16 +294,31 @@ pnpm --dir apps/desktop test -- --run
 pnpm --dir apps/desktop build
 
 # Build production bundles (run on respective target OS / runners)
-# Windows x64 — NSIS installer + MSIX package (including sparse-MSIX manifest validation):
+# Opt-in: sends a single disposable fixture to the real OS Trash and verifies its audit.
+cargo test -p filesmate-core --test insights explicit_trash_audits_only_the_confirmed_fixture -- --ignored
+
+# Windows x64 — Visual Studio x64 developer PowerShell with Windows 11 SDK:
 pnpm --dir apps/desktop tauri build --bundles nsis
-makeappx pack /d packaging/windows/msix-layout /p apps/desktop/src-tauri/target/release/bundle/msix/FilesMate_x64.msix /o
+.\packaging\windows\build-msix.ps1
 
 # Linux x64 — DEB + AppImage:
 # pnpm --dir apps/desktop tauri build --bundles deb,appimage
 
-# Linux arm64 (aarch64) — DEB + AppImage (on Linux arm64 runner or cross-build env):
-# pnpm --dir apps/desktop tauri build --target aarch64-unknown-linux-gnu --bundles deb,appimage
+# Linux arm64 (aarch64) — same command on a native arm64 runner.
 
 # Linux Flatpak — manifest build & verification (on Linux with flatpak-builder):
 # flatpak-builder --force-clean --repo=repo build-dir packaging/linux/app.filesmate.Desktop.yml
 ```
+
+### Desktop release checklist
+
+The manual [package workflow](../../.github/workflows/package.yml) builds on Windows x64 and native Linux x64/arm64 runners. `--check-worker` extracts temporary text via the adjacent worker and exits without starting the UI or opening the user's journal. The sparse MSIX references external binaries; packaging with `/nv` does not validate its installed registration.
+
+- [x] Built NSIS and unsigned full and sparse MSIX packages on Windows. Checked the CSV parser, ZIP contents, changed-source rejection and Recycle Bin fixture.
+- [x] Unpacked NSIS and full MSIX, matched both worker hashes to the x64 release build and ran `--check-worker` in each. Repeated NSIS packaging after staging the debug worker and verified the release hash again.
+- [x] Launched the unpacked NSIS app with two files including spaces and Unicode. Smart Rename previewed both. The same window accepted Ask FilesMate and Organize requests, previewed both files from the folder and left their contents unchanged.
+- [x] Edge with simulated desktop IPC: check all tabs, long results, confirmation dialog, theme switch, keyboard navigation and reduced motion at 960×640, 1240×820 and 1536×900.
+- [ ] Windows 10 and 11: install NSIS as a standard user. Check worker, classic menus, tray and uninstall. Open a BOM CSV in Excel and verify non-ASCII values and quoted paths.
+- [ ] Windows 11: sign and install each [MSIX variant](../../packaging/windows/README.md) separately. Test the Explorer submenu and removal.
+- [ ] Linux x64 and arm64: build DEB, AppImage and Flatpak and verify each bundled worker. Test startup, scrolling, dialogs, tray fallback, notifications, cleanup and OS Trash restoration under X11 and Wayland.
+- [ ] In native installations, test all three actions on files with spaces and Unicode, multi-selection and folders, both cold and already running. Verify one window, no unapproved moves, and clean menu removal in Explorer, Nautilus, Dolphin and Thunar.

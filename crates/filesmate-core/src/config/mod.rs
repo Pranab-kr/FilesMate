@@ -1,3 +1,5 @@
+pub mod practice;
+
 use std::env;
 use std::fs;
 use std::io::Write;
@@ -155,6 +157,10 @@ impl AppPaths {
         self.config_dir.join("rules.json")
     }
 
+    pub fn habits_path(&self) -> PathBuf {
+        self.data_dir.join("learned_habits.json")
+    }
+
     pub fn watched_folders_path(&self) -> PathBuf {
         self.config_dir.join("watched_folders.json")
     }
@@ -215,6 +221,15 @@ impl AppPaths {
     /// AppData subtrees (using component-wise normalized checks + existing ancestor handle
     /// verification, never naive lexical `starts_with`).
     pub fn validate_practice_dir(&self, candidate: &Path) -> Result<PathBuf, AppError> {
+        self.validate_practice_dir_in(candidate, &FileSafetyEnvironment::from_system())
+    }
+
+    /// Use the same protected directories for practice creation and subsequent scans.
+    pub(super) fn validate_practice_dir_in(
+        &self,
+        candidate: &Path,
+        sys_env: &FileSafetyEnvironment,
+    ) -> Result<PathBuf, AppError> {
         let Some(candidate_str) = candidate.to_str() else {
             return Err(AppError::PathProtected {
                 path: candidate.to_string_lossy().into_owned(),
@@ -238,7 +253,6 @@ impl AppPaths {
             });
         }
 
-        let sys_env = FileSafetyEnvironment::from_system();
         let check_static_and_own_protected = |target: &Path,
                                               check_root_only: bool|
          -> Result<(), AppError> {

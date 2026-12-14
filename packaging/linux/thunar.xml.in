@@ -1,0 +1,7 @@
+<action>
+  <name>@LABEL@</name>
+  <unique-id>filesmate-@ACTION@</unique-id>
+  <command>@EXE@ --@ACTION@ %F</command>
+  <patterns>*</patterns>
+  <directories/><audio-files/><image-files/><other-files/><text-files/><video-files/>
+</action>

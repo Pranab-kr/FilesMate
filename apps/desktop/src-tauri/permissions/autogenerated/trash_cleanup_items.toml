@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-trash-cleanup-items"
+description = "Enables the trash_cleanup_items command without any pre-configured scope."
+commands.allow = ["trash_cleanup_items"]
+
+[[permission]]
+identifier = "deny-trash-cleanup-items"
+description = "Denies the trash_cleanup_items command without any pre-configured scope."
+commands.deny = ["trash_cleanup_items"]

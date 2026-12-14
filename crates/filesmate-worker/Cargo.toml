@@ -8,5 +8,32 @@ description = "Crash-isolated document and media extraction worker for FilesMate
 
 # INVARIANT: ZERO networking crates may ever be added to filesmate-worker.
 [dependencies]
+filesmate-worker-api = { path = "../filesmate-worker-api" }
+ort.workspace = true
+base64 = "0.23"
+blake3 = { workspace = true }
+encoding_rs = "0.8"
+flate2 = "1"
+image = { version = "0.25", default-features = false, features = ["bmp", "gif", "jpeg", "png", "tiff", "webp"] }
+infer = "0.22"
+kamadak-exif = "0.6"
+lopdf = { version = "0.35", default-features = false, features = ["nom_parser"] }
+quick-xml = "0.42"
+ruzstd = "0.9"
+sevenz-rust2 = { version = "0.20", default-features = false }
 serde = { workspace = true }
 serde_json = { workspace = true }
+symphonia = { version = "0.5", features = ["all"] }
+hound = "3.5"
+tar = "0.4"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true }
+windows = { version="0.62", features=["Security_Cryptography","ApplicationModel","Graphics_Imaging","Media_Ocr","Storage_Streams","Globalization"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

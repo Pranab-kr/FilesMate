@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-download-model-pack"
+description = "Enables the download_model_pack command without any pre-configured scope."
+commands.allow = ["download_model_pack"]
+
+[[permission]]
+identifier = "deny-download-model-pack"
+description = "Denies the download_model_pack command without any pre-configured scope."
+commands.deny = ["download_model_pack"]

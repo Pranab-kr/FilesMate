@@ -1,0 +1,12 @@
+{
+  "bundle": {
+    "targets": ["deb", "appimage"],
+    "category": "Utility",
+    "shortDescription": "Organize and search your files locally",
+    "linux": {
+      "deb": {
+        "desktopTemplate": "../../../packaging/linux/filesmate.desktop.hbs"
+      }
+    }
+  }
+}

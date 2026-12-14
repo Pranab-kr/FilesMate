@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>app.filesmate.Desktop</id>
+  <name>FilesMate</name>
+  <summary>Organize and search your local files</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>Apache-2.0</project_license>
+  <description>
+    <p>Preview file names, find duplicate photos, search indexed folders and export receipts. Review changes before applying them and undo moves in the local ledger.</p>
+  </description>
+  <launchable type="desktop-id">app.filesmate.Desktop.desktop</launchable>
+  <provides><binary>filesmate-desktop</binary></provides>
+</component>

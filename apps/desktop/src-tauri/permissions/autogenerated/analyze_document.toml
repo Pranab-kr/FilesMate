@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-analyze-document"
+description = "Enables the analyze_document command without any pre-configured scope."
+commands.allow = ["analyze_document"]
+
+[[permission]]
+identifier = "deny-analyze-document"
+description = "Denies the analyze_document command without any pre-configured scope."
+commands.deny = ["analyze_document"]

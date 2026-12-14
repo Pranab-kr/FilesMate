@@ -337,6 +337,13 @@ pub struct FileStat {
     pub is_hidden_or_system: bool,
 }
 
+impl FileStat {
+    /// Keep the full nanosecond value intact even across JSON/JavaScript.
+    pub fn preview_stamp(&self) -> String {
+        format!("{}:{}:{}", self.identity, self.size, self.mtime_ns)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RetireOutcome {
     Retired,
@@ -2032,6 +2039,10 @@ mod platform {
     }
 
     impl PinnedFile {
+        pub(crate) fn stream(&mut self) -> &mut File {
+            &mut self.file
+        }
+
         pub fn path(&self) -> &Path {
             &self.path
         }
@@ -3555,6 +3566,10 @@ mod platform {
     }
 
     impl PinnedFile {
+        pub(crate) fn stream(&mut self) -> &mut File {
+            &mut self.file
+        }
+
         pub fn path(&self) -> &Path {
             &self.path
         }

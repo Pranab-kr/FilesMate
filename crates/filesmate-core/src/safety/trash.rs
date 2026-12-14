@@ -51,6 +51,17 @@ pub fn trash_file(
     safety: &FileSafety,
     journal: &MoveJournal,
 ) -> Result<TrashAuditRecord, AppError> {
+    trash_checked(path, watched_root, cleanup_reason, safety, journal, None)
+}
+
+pub(crate) fn trash_checked(
+    path: &Path,
+    watched_root: Option<&Path>,
+    cleanup_reason: &str,
+    safety: &FileSafety,
+    journal: &MoveJournal,
+    preview: Option<(&str, &str)>,
+) -> Result<TrashAuditRecord, AppError> {
     if cleanup_reason.trim().is_empty() {
         return Err(AppError::ValidationError(
             "cleanup_reason must be non-empty when trashing a file".into(),
@@ -92,8 +103,14 @@ pub fn trash_file(
             reason: SafetyBlockReason::HiddenOrSystemFile,
         });
     }
+    let stamp = stat.preview_stamp();
     let expected_identity = stat.identity;
     let (blake3_hex, file_size) = pinned_file.compute_blake3()?;
+    if preview.is_some_and(|(expected, digest)| stamp != expected || digest != blake3_hex) {
+        return Err(AppError::FileLocked(
+            "File changed since cleanup scan. Scan again.".into(),
+        ));
+    }
     let canonical_target_path = pinned_file
         .final_path()
         .unwrap_or_else(|_| path.to_path_buf());

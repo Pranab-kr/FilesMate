@@ -210,6 +210,10 @@ impl FileSafety {
         &self.app_paths
     }
 
+    pub fn environment(&self) -> &FileSafetyEnvironment {
+        &self.env
+    }
+
     pub fn max_depth(&self) -> usize {
         self.max_depth
     }

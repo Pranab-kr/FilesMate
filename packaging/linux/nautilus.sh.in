@@ -1,0 +1,19 @@
+#!/bin/sh
+# FilesMate managed action
+set -eu
+if [ "$#" = 0 ]; then
+  set -f
+  IFS='
+'
+  set -- ${NAUTILUS_SCRIPT_SELECTED_FILE_PATHS:-}
+else
+  # Nautilus passes local selections as relative names.
+  for path do
+    shift
+    case "$path" in
+      /*) set -- "$@" "$path" ;;
+      *) set -- "$@" "$PWD/$path" ;;
+    esac
+  done
+fi
+[ "$#" -gt 0 ] && exec @EXE@ --@ACTION@ "$@"

@@ -555,7 +555,7 @@ $$\text{RRF}(c) = \frac{w_{\text{fts}}}{60 + \text{rank}_{\text{fts}}(c)} + \fra
 
 ---
 
-## 5. Tier 3: Optional On-Demand Deep AI Pack (`crates/filesmate-core/src/ai/tier3/`, ~2–3 GB)
+## 5. Tier 3: Optional On-Demand Deep AI Packs (`crates/filesmate-core/src/ai/tier3/`)
 
 Tier 3 handles ambiguous documents, natural-language rule authoring, grounded multi-file Q&A, summarization, image understanding, and audio/video transcription. It is **never installed by default** and **never kept resident when idle**.
 
@@ -565,8 +565,10 @@ Tier 3 handles ambiguous documents, natural-language rule authoring, grounded mu
 
 | Pack ID | Model | Quant | Disk Size | Min RAM / VRAM | Capabilities |
 | :--- | :--- | :---: | :---: | :---: | :--- |
-| `deep-text-3b-v1` | Qwen2.5-3B-Instruct (or Phi-4-mini-instruct) | `Q4_K_M` | ~2.0–2.4 GB | 8 GB RAM / 4 GB VRAM | `AIDocument`, `AIRule`, `AIAnswer`, `AISummary`, `AIVideo`, `AIRecording` |
-| `deep-vision-3b-v1` | Qwen2.5-VL-3B-Instruct + `mmproj` | `Q4_K_M` | ~2.6–2.9 GB | 12 GB RAM / 5 GB VRAM | All above + `AIPicture` multimodal vision |
+| `qwen3.5-2b` | Qwen 3.5 2B | `Q4_K_M` | 1.28 GB | 8 GB RAM, GPU optional | Cited Q&A, summaries, review-only rule drafts |
+| `smolvlm` | SmolVLM-Instruct + `mmproj` | `Q4_K_M` + `Q8_0` | 1.70 GB | 8 GB RAM, GPU optional | On-demand analysis of one image or scanned page |
+
+FilesMate prefers `qwen3.5-2b` and uses the existing `qwen2.5-3b` pack only when the newer model is absent. See [runtime setup](./README.md#phase-5--ask-filesmate-and-split-pdfs).
 
 #### Hardware Backend Auto-Selection (Windows & Linux)
 

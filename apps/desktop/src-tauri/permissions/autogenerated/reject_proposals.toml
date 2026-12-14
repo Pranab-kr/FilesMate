@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-reject-proposals"
+description = "Enables the reject_proposals command without any pre-configured scope."
+commands.allow = ["reject_proposals"]
+
+[[permission]]
+identifier = "deny-reject-proposals"
+description = "Denies the reject_proposals command without any pre-configured scope."
+commands.deny = ["reject_proposals"]

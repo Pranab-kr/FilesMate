@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-batch-details"
+description = "Enables the get_batch_details command without any pre-configured scope."
+commands.allow = ["get_batch_details"]
+
+[[permission]]
+identifier = "deny-get-batch-details"
+description = "Denies the get_batch_details command without any pre-configured scope."
+commands.deny = ["get_batch_details"]

@@ -2,11 +2,21 @@
   --gutter: clamp(22px, 3.35vw, 50px);
   width: min(clamp(1180px, 72vw, 1320px), 90%);
   margin-inline: auto;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.shell > main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
 }
 .topbar, .brand, .preferences, .engine-status, .index-row, .index-tabs, .index-tab, .colophon,
-.colophon span, .roadmap-trigger, .roadmap li { display: flex; align-items: center; }
+.colophon span { display: flex; align-items: center; }
 
-.topbar { min-height: clamp(90px, 12vh, 132px); gap: 20px; color: var(--text); }
+.topbar { min-height: clamp(72px, 10vh, 108px); gap: 20px; color: var(--text); }
 .brand {
   color: var(--ink);
   gap: 9px;
@@ -14,7 +24,19 @@
   letter-spacing: -.055em;
   padding-top: 5px;
 }
-.brand img { margin-top: -6px; }
+.brand-folder { overflow: visible; margin-top: -6px; }
+.folder-card, .folder-cover {
+  transform-origin: 20px 24px;
+  transition: transform 340ms cubic-bezier(.22,.85,.3,1.25);
+}
+.folder-cover { transform-origin: 20px 35px; }
+.snapshot { transform: rotate(-10deg) translateY(3px); }
+.note { transform: rotate(-7deg); transition-delay: 30ms; }
+.chart { transform: rotate(8deg); transition-delay: 60ms; }
+:root[data-motion="normal"] .brand:is(:hover,:focus-visible) .snapshot { transform: translate(-11px,-6px) rotate(-21deg); }
+:root[data-motion="normal"] .brand:is(:hover,:focus-visible) .note { transform: translateY(-11px) rotate(-2deg); }
+:root[data-motion="normal"] .brand:is(:hover,:focus-visible) .chart { transform: translate(11px,-8px) rotate(19deg); }
+:root[data-motion="normal"] .brand:is(:hover,:focus-visible) .folder-cover { transform: perspective(90px) rotateX(-34deg) scaleY(.84); }
 .engine-status {
   padding: 4px 10px;
   gap: 8px;
@@ -61,46 +83,40 @@
   text-transform: uppercase;
 }
 .index-row { justify-content: space-between; }
-.index-tabs { padding-left: 1px; }
+.index-tabs { width: 100%; min-width: 0; }
 .index-tab {
   --stock: var(--tab);
-  gap: 10px;
+  gap: 5px;
   height: 48px;
-  padding: 0 clamp(22px, 2.3vw, 34px);
+  padding: 0 7px;
+  font-size: 13px;
   border-radius: 12px 12px 0 0;
   color: var(--text);
-  font-weight: 520;
+  flex: 1 0 auto;
+  justify-content: center;
+  font-weight: 560;
   letter-spacing: -.015em;
   position: relative;
   isolation: isolate;
   white-space: nowrap;
 }
-.index-tab::before, .index-tab::after {
+.index-tab::before {
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 3px -2px 0;
-  transform: skew(15deg);
+  inset: 3px 0 0;
   border-radius: 11px 10px 0 0;
-  background: linear-gradient(transparent 60%, rgb(53 45 21 / 6%)), var(--stock);
+  background: linear-gradient(transparent 60%, rgb(53 45 21 / 5%)), var(--stock);
+  transition: background-color 180ms ease, translate 220ms cubic-bezier(.2,.75,.25,1);
   border: 1px solid var(--edge);
   border-bottom: 0;
   box-shadow: inset 0 1px rgb(255 255 255 / 15%);
 }
-.index-tab:first-child::after {
-  left: -1px;
-  right: 50%;
-  border-right: none;
-  border-top-right-radius: 0;
-  transform: none;
-}
-.index-tab:first-child::before { left: 20px; border-left: 0; }
-.index-tab:not(:first-child)::after { display: none; }
 .index-tab:hover { --stock: var(--leaf); color: var(--ink); }
-.index-tab[data-active] { color: var(--green); font-weight: 640; z-index: 2; }
-.index-tab[data-active]::before, .index-tab[data-active]::after {
-  top: 0;
-  bottom: -2px;
+.index-tab[data-active] { color: var(--green); z-index: 2; }
+.index-tab[data-active]::before {
+  bottom: -3px;
+  translate: 0 -3px;
   background: var(--paper);
   box-shadow: inset 0 1px var(--highlight);
 }
@@ -108,37 +124,22 @@
 .index-tab[data-active] svg { stroke-width: 2.2; }
 .index-tab + .index-tab { margin-left: 1px; }
 
-.roadmap-trigger {
-  color: var(--muted);
-  font-weight: 500;
-  font-size: 13px;
-  gap: 7px;
-  padding: 7px 4px;
-}
-.roadmap-trigger:hover, .roadmap-trigger[data-popup-open] { color: var(--green); }
-.roadmap {
-  width: 250px;
-  padding: 14px 18px;
-  background: var(--paper);
-  border: 1px solid var(--edge);
-  border-radius: 10px;
-  box-shadow: var(--shadow);
-}
-.roadmap button { padding: 4px; }
-.roadmap ul { margin-top: 9px; }
-.roadmap li { padding: 10px 0; font-size: 13px; gap: 9px; border-top: 1px solid var(--line); }
-.roadmap li span { margin-left: auto; font: 11px var(--font-mono); color: var(--muted); }
-
 .folio {
   position: relative;
+  min-height: 0;
+  overflow: auto;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+  overflow-anchor: none;
   outline: none;
   background: var(--paper);
   border: 1px solid var(--edge);
-  border-radius: 0 15px 15px 15px;
+  border-radius: 0 0 15px 15px;
   box-shadow: 0 3px var(--leaf), 0 4px var(--edge), 0 7px var(--leaf), 0 8px var(--edge), var(--shadow);
 }
 .colophon {
-  padding: 27px 3px 22px;
+  padding: 22px 3px 14px;
   justify-content: space-between;
   color: var(--muted);
   font-size: 12px;
@@ -160,15 +161,14 @@
   .shell { width: 94%; }
   .topbar { min-height: 86px; }
 }
-@media (max-width: 730px) {
-  .index-tab { padding-inline: 16px; font-size: 13px; gap: 7px; }
+@media (max-width: 860px) {
   .topbar { gap: 12px; }
   .brand { font-size: 28px; }
-  .brand img { width: 33px; }
+  .brand-folder { width: 33px; }
   .preferences { gap: 12px; }
   .motion-setting { font-size: 12px; }
 }
-@media (max-width: 620px) {
+@media (max-width: 730px) {
   .shell { --gutter: 20px; }
   .topbar {
     display: grid;
@@ -183,15 +183,11 @@
   .motion-setting { grid-row: 2; }
   .theme-switch { grid-row: 1; }
   .index-tabs { flex: 1; }
-  .index-tab { height: 43px; font-size: 12px; padding-inline: 10px; flex: auto; justify-content: center; }
-  .index-tab svg { display: none; }
-  .roadmap-trigger { font-size: 0; gap: 0; margin-left: 12px; min-height: 34px; }
-  .roadmap-trigger svg:last-child { display: none; }
+  .index-tab { height: 43px; }
   .folio-number i { display: none; }
   .colophon { font-size: 11px; }
 }
-@media (max-width: 390px) {
-  .index-tab { font-size: 11px; padding-inline: 7px; }
+@media (max-width: 490px) {
   .colophon .folio-number { display: none; }
 }
 @media (max-height: 810px) and (min-width: 730px) {
