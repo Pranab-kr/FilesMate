@@ -17,14 +17,15 @@ Download the **[v0.1.0 setup executable](https://github.com/Pranab-kr/FilesMate/
 
 ### Linux x86-64 · Arch testing
 
-Look for the `.AppImage` in the [release assets](https://github.com/Pranab-kr/FilesMate/releases/latest). If it isn't listed yet, use the [source build](#build-from-source). In the folder containing the downloaded AppImage, run:
+Download the [v0.1.0 AppImage](https://github.com/Pranab-kr/FilesMate/releases/download/v0.1.0/FilesMate_0.1.0_amd64.AppImage) and [Linux checksum](https://github.com/Pranab-kr/FilesMate/releases/download/v0.1.0/SHA256SUMS-linux.txt) into the same folder. The `amd64` package is for Intel and AMD x86-64 systems. From that folder, run:
 
 ```bash
-chmod +x FilesMate*.AppImage
-./FilesMate*.AppImage
+sha256sum -c SHA256SUMS-linux.txt
+chmod +x FilesMate_0.1.0_amd64.AppImage
+./FilesMate_0.1.0_amd64.AppImage
 ```
 
-Use the exact filename if you have multiple versions. If Arch reports a missing `libfuse.so.2`, install `fuse2` with `sudo pacman -S fuse2` or run `./FilesMate*.AppImage --appimage-extract-and-run`.
+If Arch reports a missing `libfuse.so.2`, install `fuse2` with `sudo pacman -S fuse2` or run `./FilesMate_0.1.0_amd64.AppImage --appimage-extract-and-run`.
 
 For Linux test reports, include your desktop environment, Wayland or X11, the AppImage filename, and any terminal error. Remove private filenames and paths before posting.
 
