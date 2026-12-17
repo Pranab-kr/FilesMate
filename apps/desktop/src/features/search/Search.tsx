@@ -38,7 +38,7 @@ export function Details({ path }: { path: string }) {
     return () => { live = false }
   }, [path])
   return <aside className="metadata">
-    <h2 className="eyebrow">File inspector</h2><code>{path}</code>
+    <h2 className="eyebrow">File details</h2><code>{path}</code>
     {error ? <ErrorMessage error={error} /> : file ? <>
       <p>{file.metadata.mime} · {file.metadata.size.toLocaleString()} bytes</p>
       <p>{new Date(file.metadata.modifiedMs).toLocaleString()}</p>
@@ -73,7 +73,7 @@ export function Search() {
   })
   useDesktopEvent<{ jobId: string; skipped: number; error?: string }>("index:completed", event => {
     if (event.jobId !== job && job !== "starting") return
-    setProgress(event.error || `Index updated · ${event.skipped} skipped`)
+    setProgress(event.error || `Search updated · ${event.skipped} skipped`)
     setJob("")
     setRevision(n => n + 1)
   })
@@ -105,7 +105,7 @@ export function Search() {
 
   async function index() {
     setJob("starting")
-    setProgress("Preparing index…")
+    setProgress("Reading the folder…")
     try {
       const { jobId } = await reindexFolder(folder)
       setJob(current => current ? jobId : "")
@@ -117,13 +117,13 @@ export function Search() {
       (hit.startMs != null ? `${hit.startMs / 1000}s · ` : "") + hit.snippet,
   })) : directory?.entries
   return <section className="tool expanded desk-panel">
-    <div className="tool-heading"><FolderSearch /><h1>File Search</h1>
+    <div className="tool-heading"><FolderSearch /><h1>Search</h1>
       <Button onClick={() => void pickFolder().then(path => { if (path) setFolder(path) })
         .catch(err => setError(errorMessage(err)))}>Browse folder</Button>
     </div>
-    <p className="description">Browse files directly, or index a folder to search its contents locally. Reindex after moving files or changing model packs.</p>
+    <p className="description">Browse a folder and choose Make searchable to find words inside its files.</p>
     <div className="flow">
-      <div className="field grow"><input type="search" aria-label="Search files" placeholder={folder ? "Search in this folder…" : "Search all indexed files…"}
+      <div className="field grow"><input type="search" aria-label="Search files" placeholder={folder ? "Search in this folder…" : "Search saved folders…"}
         value={query} onChange={e => setQuery(e.target.value)} /></div>
       <select aria-label="Search mode" value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
         <option value="Hybrid">Words and meaning</option><option value="Keyword">Exact words</option><option value="Semantic">Similar meanings</option>
@@ -133,13 +133,13 @@ export function Search() {
       <code className="grow min-w-0">{folder}</code>
       <Button size="small" onClick={() => setFolder("")}>All folders</Button>
       {!searching && <Button size="small" onClick={() => setDescending(!descending)}>{descending ? "Z–A" : "A–Z"}</Button>}
-      {job ? <Button disabled={job === "starting"} onClick={() => void cancelJob(job).catch(err => setError(errorMessage(err)))}>Cancel indexing</Button>
-        : <Button size="small" variant="solid" onClick={() => void index()}>Index folder</Button>}
+      {job ? <Button disabled={job === "starting"} onClick={() => void cancelJob(job).catch(err => setError(errorMessage(err)))}>Cancel</Button>
+        : <Button size="small" variant="solid" onClick={() => void index()}>Make searchable</Button>}
     </div>}
     {directory && <div className="flow mt-3">{directory.breadcrumb.slice(1, -1).map(path =>
       <Button key={path} variant="chip" size="small" onClick={() => setFolder(path)}>{path.split(/[\\/]/).pop()}</Button>)}</div>}
     {progress && <p className="practice-notice" role="status">{progress}</p>}
-    {searching && <div className="flow filters">
+    {searching && <details className="filters"><summary>Filters</summary><div className="flow mt-2">
       <select aria-label="Category" value={category} onChange={e => setCategory(e.target.value as FileCategory)}>
         <option value="">All categories</option>
         {categories.map(c => <option value={c} key={c}>{readable(c)}</option>)}
@@ -147,10 +147,10 @@ export function Search() {
       <input aria-label="Extension" placeholder="Extension" value={ext} onChange={e => setExt(e.target.value)} />
       <label>From <input type="date" value={after} onChange={e => setAfter(e.target.value)} /></label>
       <label>To <input type="date" value={before} onChange={e => setBefore(e.target.value)} /></label>
-    </div>}
+    </div></details>}
     {error ? <ErrorMessage error={error} /> : rows ? <>
-      <p className="practice-notice" role="status">{rows.length} results {result && `· ${result.tookMs} ms`}
-        {result && mode !== "Keyword" && !result.semanticAvailable && " · Using keywords until embeddings are indexed"}</p>
+      <p className="practice-notice" role="status">{rows.length} results
+        {result && mode !== "Keyword" && !result.semanticAvailable && " · Using keywords only"}</p>
       {rows.length > 0 && <div className={selected ? "file-split" : ""}>
         <FileList key={folder + query} rows={rows} selected={selected} choose={row => row.directory ? setFolder(row.path) : setSelected(row.path)} />
         {selected && <Details key={selected} path={selected} />}

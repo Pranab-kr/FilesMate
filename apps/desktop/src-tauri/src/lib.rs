@@ -613,6 +613,24 @@ mod tests {
         fs::create_dir(&parent).unwrap();
         let practice = core.create_practice_folder(Some(&parent)).unwrap();
         let root = std::path::Path::new(&practice.folder_path);
+        for mode in ["organize", "rename"] {
+            let preview: ScanFolderResponse = invoke_json(
+                &window,
+                "scan_folder",
+                serde_json::json!({"folderPath": root, "previewMode": mode}),
+            );
+            assert_eq!(preview.proposals.len(), practice.created_files.len());
+            for item in preview.proposals {
+                let src = std::path::Path::new(&item.source_path);
+                let dest = std::path::Path::new(&item.proposed_dest_path);
+                if mode == "organize" {
+                    assert_eq!(src.file_name(), dest.file_name());
+                } else {
+                    assert_eq!(src.parent(), dest.parent());
+                    assert!(!item.proposed_dest_path.contains("16-45-00"));
+                }
+            }
+        }
         let before: Vec<_> = practice
             .created_files
             .iter()
@@ -871,7 +889,7 @@ mod tests {
             .map(|p| &p["sourcePath"])
             .collect::<Vec<_>>();
         for template in [
-            "{date}_{time}_{vendor}_{doc_type}_{camera}_{subject}.{ext}",
+            "{date}_{vendor}_{doc_type}_{subject}.{ext}",
             "Edited_{counter}_{original}.{ext}",
         ] {
             let names = call("preview_rename", json!({"paths":paths,"template":template}));
@@ -1053,6 +1071,108 @@ mod tests {
         );
         assert_eq!(call("delete_history", json!({"scope":"all"})), 0);
         assert!(files.iter().all(|p| p.exists()));
+    }
+
+    #[test]
+    fn year_folders_are_opt_in_for_scans_and_selected_files() {
+        use serde_json::{Value, json};
+        use std::path::Path;
+        let temp = tempfile::Builder::new()
+            .prefix("filesmate_years_")
+            .tempdir()
+            .unwrap();
+        let core = test_core(&temp);
+        let parent = temp.path().join("home").join("Downloads");
+        let root = std::path::PathBuf::from(
+            core.create_practice_folder(Some(&parent))
+                .unwrap()
+                .folder_path,
+        );
+        let app = build_mock_app(core);
+        let window = app.get_webview_window("main").unwrap_or_else(|| {
+            WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+                .build()
+                .unwrap()
+        });
+        let call = |cmd: &str, args: Value| invoke_json::<Value>(&window, cmd, args);
+        let photo = root.join("IMG_4821.jpg");
+        let photos = root.join("Images/Photos");
+        let selected = |mode: &str| {
+            let preview = call(
+                "preview_shell_selection",
+                json!({"paths":[photo], "previewMode":mode}),
+            );
+            std::path::PathBuf::from(preview[0]["proposedDestPath"].as_str().unwrap())
+        };
+        assert_eq!(selected("organize"), photos.join("IMG_4821.jpg"));
+        for enabled in [true, false] {
+            call(
+                "update_settings",
+                json!({"patch":{"organizeByYear":enabled}}),
+            );
+            assert_eq!(
+                call("get_settings", json!({}))["settings"]["organizeByYear"],
+                enabled
+            );
+            let expected = if enabled {
+                photos.join("2026")
+            } else {
+                photos.clone()
+            };
+            assert_eq!(selected("organize"), expected.join("IMG_4821.jpg"));
+            assert_eq!(selected("rename").parent(), Some(root.as_path()));
+            let scan: ScanFolderResponse = invoke_json(
+                &window,
+                "scan_folder",
+                json!({"folderPath":root, "previewMode":"both"}),
+            );
+            let item = scan
+                .proposals
+                .iter()
+                .find(|p| p.category == FileCategory::Photo)
+                .unwrap();
+            assert_eq!(
+                Path::new(&item.proposed_dest_path).parent(),
+                Some(expected.as_path())
+            );
+        }
+    }
+
+    #[test]
+    fn organize_never_renames_when_destination_becomes_occupied_after_preview() {
+        use serde_json::{Value, json};
+        let temp = tempfile::Builder::new()
+            .prefix("filesmate_organize_")
+            .tempdir()
+            .unwrap();
+        let app = build_mock_app(test_core(&temp));
+        let window = app.get_webview_window("main").unwrap_or_else(|| {
+            WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+                .build()
+                .unwrap()
+        });
+        let root = temp.path().join("home").join("Downloads");
+        let file = root.join("Coffee receipt.txt");
+        fs::write(&file, b"RECEIPT\nCoffee Shop\nTotal: $4.50").unwrap();
+        let preview: Value = invoke_json(
+            &window,
+            "preview_shell_selection",
+            json!({"paths":[file], "previewMode":"organize"}),
+        );
+        let dest = std::path::Path::new(preview[0]["proposedDestPath"].as_str().unwrap());
+        assert_eq!(file.file_name(), dest.file_name());
+        assert_ne!(file.parent(), dest.parent());
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::write(dest, b"occupied").unwrap();
+        let result: Value = invoke_json(
+            &window,
+            "execute_batch",
+            json!({"items":[preview[0]["fileId"]]}),
+        );
+        assert_eq!(result["succeeded"], json!([]));
+        assert_eq!(result["failed"].as_array().unwrap().len(), 1);
+        assert!(file.exists());
+        assert_eq!(fs::read(dest).unwrap(), b"occupied");
     }
 
     #[test]

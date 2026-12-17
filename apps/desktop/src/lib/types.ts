@@ -217,11 +217,6 @@ export interface ScanResult {
   stats: { totalScanned: number; proposed: number; skipped: number; elapsedMs: number }
 }
 
-export interface PracticeFolder {
-  folderPath: string
-  createdFiles: string[]
-}
-
 export interface RuleConditions {
   matchMode: "all" | "any"
   extIn: string[]
@@ -326,5 +321,5 @@ export interface Inspector {
   extractedSummary: string
   history: OperationRecord[]
 }
-export interface Settings { minimizeToTray: boolean; defaultSettleMs: number }
+export interface Settings { minimizeToTray: boolean; organizeByYear: boolean; defaultSettleMs: number }
 export interface WorkerHealth { status: string; pid?: number; restarts: number; quarantinedCount: number }

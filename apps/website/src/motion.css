@@ -1,0 +1,171 @@
+.brand-mark { position: relative; width: 40px; height: 40px; flex: none; }
+.brand-mark svg { width: 100%; height: 100%; overflow: visible; }
+.brand-mark::after {
+  content: "✦";
+  position: absolute;
+  top: -14%;
+  right: -8%;
+  color: #bb8336;
+  font: 15px/1 Georgia, serif;
+  opacity: 0;
+}
+.mark-folder, .mark-flap { transform-origin: 50% 90%; }
+.mark-divider, .mark-sheet { transform-origin: 50% 55%; }
+
+/* Keep the anchor offsets and the document height constant while the bar folds in. */
+header {
+  max-width: 1152px;
+  transition: max-width .48s cubic-bezier(.22,.8,.22,1), padding .35s;
+}
+header::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 13px 0;
+  background: #fffdf5fa;
+  border: 1px solid #dfdac9;
+  border-radius: 40px;
+  box-shadow: 0 6px 20px #59401e1c, inset 0 1px 2px white;
+  opacity: 0;
+  transition: opacity .24s;
+}
+header[data-compact=true] { max-width: 840px; padding-inline: 20px 11px; }
+header[data-compact=true]::after { opacity: 1; backdrop-filter: blur(16px); }
+nav a { position: relative; }
+nav a::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 3px;
+  height: 2px;
+  background: #b38445;
+  scale: 0 1;
+  transform-origin: left;
+  transition: scale .25s;
+}
+nav a:is(:hover,:focus-visible)::after { scale: 1; }
+@media (max-width: 900px) {
+  header[data-compact=true] { padding-inline: 12px; }
+  header nav { gap: 18px; }
+}
+@media (max-width: 780px) {
+  .brand-mark { width: 34px; height: 34px; }
+  header::after { inset: 7px -6px; }
+  header[data-compact=true] { padding-inline: 5px; }
+  header nav { top: calc(100% - 2px); }
+  nav a::after { display: none; }
+  nav a:hover { background: var(--wash); border-radius: 9px; }
+}
+@media (max-width: 360px) {
+  header .brand { font-size: 22px; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:has(header.intro) { overflow-anchor: none; }
+  .intro::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    background: var(--page);
+    pointer-events: none;
+    animation: uncover .29s .5s both;
+  }
+  .intro .brand-mark { position: relative; z-index: 2; }
+  .intro .mark-divider { animation: file-sheet .44s ease-out backwards; }
+  .intro .mark-sheet { animation: file-sheet .43s .09s ease-out backwards; }
+  .intro .mark-flap { animation: tuck .5s ease-in-out; }
+  .intro .brand-mark::after { animation: glint .4s .23s; }
+  .intro + main :is(.hero-copy .eyebrow, h1 > *, .hero p, .hero .actions > *, .fineprint, #demo) {
+    animation: settle .5s var(--enter, .59s) cubic-bezier(.2,.78,.2,1) backwards;
+  }
+  .hero h1 span { --enter: .66s; }
+  .hero h1 em { --enter: .75s; }
+  .hero p { --enter: .84s; }
+  .hero .download-options { --enter: .92s; }
+  .hero .secondary { --enter: .98s; }
+  .hero .fineprint { --enter: 1.04s; }
+  #demo { --enter: 1.1s; }
+  .intro + main .floaty {
+    animation: drift 7s var(--drift, 0s) ease-in-out infinite,
+               scatter .61s var(--enter) cubic-bezier(.2,.84,.28,1.12) backwards;
+  }
+  .snapshot { --enter: .64s; --tilt: 14deg; }
+  .filing { --enter: .71s; --tilt: -14deg; }
+  .report { --enter: .88s; --tilt: -12deg; }
+  .memo { --enter: .95s; --tilt: 12deg; }
+  .intro + main .trail { animation: trace .56s .86s ease-in-out backwards; }
+  .intro + main .twinkle { animation: sparkle .42s 1s ease-out backwards; }
+  .intro + main :is(.two,.four) { animation-delay: 1.13s; }
+  @keyframes trace { from { opacity: 0; clip-path: inset(0 0 100%); } to { clip-path: inset(0); } }
+  @keyframes sparkle {
+    from { opacity: 0; scale: .2; rotate: -42deg; }
+    65% { scale: 1.18; }
+  }
+
+  @keyframes uncover { to { opacity: 0; } }
+  @keyframes file-sheet {
+    from { opacity: 0; translate: 0 -48%; rotate: -23deg; }
+    40% { opacity: 1; }
+    74% { translate: 0 3%; rotate: 4deg; }
+  }
+  @keyframes tuck { 42% { transform: scale(1.06,.74); } 83% { transform: scale(1,1.06); } }
+  @keyframes glint {
+    from { opacity: 0; transform: scale(.2) rotate(-55deg); }
+    42% { opacity: 1; transform: scale(1.16); }
+    to { opacity: 0; transform: scale(.25) rotate(45deg); }
+  }
+  @keyframes settle { from { opacity: 0; translate: 0 16px; } }
+  @keyframes scatter { from { opacity: 0; scale: .72; rotate: var(--tilt); } }
+
+  /* Opening the folder exposes the paper layers and catches the brass highlight. */
+  .brand-mark g, .folder i, .folder-face {
+    transition: transform .42s cubic-bezier(.24,.9,.32,1.35), translate .42s, scale .42s;
+  }
+  .brand:is(:hover,:focus-visible) .mark-folder { transform: rotate(-7deg); }
+  .brand:is(:hover,:focus-visible) .mark-divider { transform: translate(-6%,-12%) rotate(-10deg); }
+  .brand:is(:hover,:focus-visible) .mark-sheet { transform: translate(9%,-18%) rotate(18deg); }
+  .brand:is(:hover,:focus-visible) .mark-flap { transform: scale(1.08,.8); }
+  .brand:is(:hover,:focus-visible) .brand-mark::after { animation: glint .56s .06s; }
+  .brand:active .mark-folder { scale: .86; }
+  header[data-compact=true] .mark-folder { animation: nod .55s .12s; }
+  header[data-compact=true] .mark-sheet { animation: file-sheet .46s .1s; }
+  @keyframes nod { 30% { rotate: -10deg; } 65% { rotate: 6deg; } }
+
+  .folder-face { transform-origin: bottom; }
+  :is(.folders button:is(:hover,:focus-visible), .filing:hover, #download .folder:hover) .folder-face {
+    scale: 1.04 .84;
+  }
+  :is(.folders button:is(:hover,:focus-visible), .filing:hover, #download .folder:hover) i:first-of-type {
+    translate: -3% -13%;
+  }
+  :is(.folders button:is(:hover,:focus-visible), .filing:hover, #download .folder:hover) i:nth-of-type(2) {
+    translate: 3% -9%;
+  }
+  .floaty { pointer-events: auto; transition: rotate .4s, scale .4s; }
+  .floaty:hover { rotate: 5deg; scale: 1.045; }
+  .report:hover, .filing:hover { rotate: -5deg; }
+  .file-grid button > :first-child { transition: translate .25s, rotate .25s; }
+  .file-grid button:is(:hover,:focus-visible,[aria-pressed=true]) > :first-child {
+    translate: 0 -5px;
+    rotate: -4deg;
+  }
+  .window, aside, #demo { transition: background-color .28s, color .28s; }
+  .stage :is(.file-grid span, .folders strong, .folders button > span) { transition: opacity .16s; }
+  .stage[aria-busy=true] :is(.file-grid span, .folders strong, .folders button > span) {
+    opacity: 0;
+    transition-duration: .07s;
+  }
+  .toolbar .lucide-loader-circle { animation: spin .7s linear infinite; }
+  @keyframes spin { to { rotate: 1turn; } }
+  .status svg { animation: switch-icon .28s ease-out; }
+  .window-actions button svg, .hamburger svg { animation: switch-icon .3s ease-out; }
+  @keyframes switch-icon { from { opacity: .35; rotate: -45deg; scale: .7; } }
+
+  .choices, nav.expanded { transform-origin: top right; animation: unfold .22s ease-out; }
+  @keyframes unfold { from { opacity: 0; transform: translateY(-6px) scale(.95); } }
+  .split button svg, summary svg { transition: transform .24s; }
+  .split button[aria-expanded=true] svg { transform: rotate(180deg); }
+  details[open] p, .tool-list span, .template output { animation: settle .24s ease-out; }
+  .button:is(:hover,:focus-visible) .lucide-download { animation: down .48s; }
+  @keyframes down { 40% { translate: 0 3px; } 75% { translate: 0 -2px; } }
+}

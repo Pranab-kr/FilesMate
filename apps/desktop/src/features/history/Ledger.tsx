@@ -2,10 +2,10 @@ import { useEffect, useState } from "react"
 import { Collapsible } from "@base-ui/react/collapsible"
 import { Dialog } from "@base-ui/react/dialog"
 import { Input } from "@base-ui/react/input"
-import { ArrowUpRight, BookOpen, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react"
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, RefreshCw, Search } from "lucide-react"
 import { Button, ErrorMessage } from "../../components/ui/controls"
 import { errorMessage } from "../../lib/error"
-import { batchDetails, deleteHistory, isBrowserPreview, listHistoryBatches, undoBatch, undoOperation } from "../../lib/ipc"
+import { batchDetails, deleteHistory, listHistoryBatches, undoBatch, undoOperation } from "../../lib/ipc"
 import { useDesktopEvent } from "../../lib/events"
 import type { BatchSummary, ListHistoryBatchesResponse, UndoReport, UndoOptions } from "../../lib/types"
 import { Operations, UndoFeedback } from "./Undo"
@@ -50,16 +50,15 @@ function BatchRow({ batch, undo, busy, remove }: { batch: BatchSummary; undo?: (
               {Number.isNaN(date.valueOf()) ? batch.createdAt : date.toLocaleString()}
             </time>
           </span>
-          <span className="committed">{batch.committedOps} / {batch.totalOps} committed</span>
+          <span className="committed">{batch.committedOps} / {batch.totalOps} changed</span>
           <span className={tone}>{batch.status.replaceAll("_", " ")}</span>
           <ChevronDown size={15} />
         </Collapsible.Trigger>
         <Collapsible.Panel className="batch-detail">
           <code>{batch.watchedRoot}</code>
-          <p>{batch.triggerSource.replaceAll("_", " ")} · {batch.committedOps} of {batch.totalOps} committed
-            {" · "}{batch.failedOps} failed · {batch.reviewOps} for review</p>
+          <p>{batch.committedOps} of {batch.totalOps} changed · {batch.failedOps} failed · {batch.reviewOps} for review</p>
           {batch.undoneAt && <p>Undone <time dateTime={batch.undoneAt}>{batch.undoneAt}</time></p>}
-          <code>{batch.batchId}</code>
+
           {undo && <Operations batchId={batch.batchId} undo={undo} busy={busy} />}
           {undo && !batch.reviewOps && ["completed", "undone"].includes(batch.status) &&
             <Button size="small" disabled={busy} onClick={remove}>Delete history</Button>}
@@ -69,8 +68,8 @@ function BatchRow({ batch, undo, busy, remove }: { batch: BatchSummary; undo?: (
   )
 }
 
-export function Ledger({ expanded, onOpen, trayReport }: { expanded: boolean; onOpen: () => void; trayReport?: UndoReport }) {
-  const limit = expanded ? 12 : 3
+export function Ledger({ trayReport }: { trayReport?: UndoReport }) {
+  const limit = 12
   const [query, setQuery] = useState("")
   const [offset, setOffset] = useState(0)
   const [revision, setRevision] = useState(0)
@@ -149,41 +148,33 @@ export function Ledger({ expanded, onOpen, trayReport }: { expanded: boolean; on
     }
   }, [offset, limit, query, revision])
 
-  const Heading = expanded ? "h1" : "h2"
+
   return (
-    <section className={`tool ledger ${expanded ? "expanded" : ""}`} aria-labelledby="ledger-title">
+    <section className="tool ledger expanded" aria-labelledby="ledger-title">
       <div className="tool-heading">
         <BookOpen />
-        <Heading id="ledger-title">{expanded ? "Undo Ledger" : "Move Journal"}</Heading>
-        {expanded && <Button disabled={busy || !page?.total || !!query.trim()} onClick={() => setDeleting("all")}>Clear history</Button>}
-        {expanded
-          ? <Button onClick={() => setRevision(value => value + 1)} disabled={!page && !error}>
+        <h1 id="ledger-title">History</h1>
+        <Button disabled={busy || !page?.total || !!query.trim()} onClick={() => setDeleting("all")}>Clear history</Button>
+        <Button onClick={() => setRevision(value => value + 1)} disabled={!page && !error}>
               <RefreshCw size={14} /> Refresh
             </Button>
-          : <Button variant="quiet" size="small" onClick={onOpen}>
-              Open ledger <ArrowUpRight size={15} />
-            </Button>}
+
       </div>
-      {expanded && (
-        <>
-          <p className="description">{isBrowserPreview()
-            ? "Browser preview shows an empty ledger. Open FilesMate on desktop to read your local journal."
-            : "Expand a batch to restore all files or undo one move. FilesMate checks for changes first."}</p>
+      <p className="description">Open a change to undo one file or the whole group.</p>
           <div className="field">
             <Search size={17} />
-            <Input type="search" aria-label="Search batches" placeholder="Search batches…"
+            <Input type="search" aria-label="Search history" placeholder="Search history…"
               value={query} autoComplete="off" spellCheck={false}
               onValueChange={value => { setQuery(value); setOffset(0) }} />
           </div>
-        </>
-      )}
+
       {notice && <p role="status">{notice}</p>}
       <Dialog.Root open={!!deleting} onOpenChange={open => { if (!open && !busy) setDeleting(undefined) }}>
         <Dialog.Portal><Dialog.Backdrop className="rules-backdrop" />
           <Dialog.Popup className="rules-popup">
             <Dialog.Title>{deleting === "all" ? "Clear history across all pages?" : "Delete this batch’s history?"}</Dialog.Title>
             <Dialog.Description>
-              {deleting === "all" && "Only completed and undone batches will be removed. Active and unresolved batches stay in the ledger. "}
+              {deleting === "all" && "Only completed and undone batches will be removed. Active and unresolved batches stay in History. "}
               Files stay in place. You permanently lose the ability to undo these changes in FilesMate.
             </Dialog.Description>
             {deleting && deleting !== "all" && <p className="break-all">{deleting.watchedRoot} · {new Date(deleting.createdAt).toLocaleString()}</p>}
@@ -201,18 +192,18 @@ export function Ledger({ expanded, onOpen, trayReport }: { expanded: boolean; on
         })} />}
       {error ? <ErrorMessage error={error}>
         <Button size="small" onClick={() => setRevision(value => value + 1)}>Retry</Button>
-      </ErrorMessage> : !page ? <p className="description" role="status">Reading journal…</p>
+      </ErrorMessage> : !page ? <p className="description" role="status">Loading history…</p>
         : page.total === 0 ? query.trim()
-          ? <p className="description" role="status">No batches match this search.</p>
+          ? <p className="description" role="status">No changes match this search.</p>
           : <EmptyLedger />
         : (
           <>
             <ul className="batches">
               {page.batches.map(batch => <BatchRow batch={batch} key={batch.batchId} busy={busy}
                 remove={() => setDeleting(batch)}
-                undo={expanded ? id => void undo(batch.batchId, id) : undefined} />)}
+                undo={id => void undo(batch.batchId, id)} />)}
             </ul>
-            {expanded && (
+
               <div className="pagination flex items-center justify-end gap-2">
                 <span className="mr-auto">{offset + 1}–{offset + page.batches.length} of {page.total}</span>
                 <Button aria-label="Previous page" size="icon" disabled={!offset}
@@ -220,7 +211,6 @@ export function Ledger({ expanded, onOpen, trayReport }: { expanded: boolean; on
                 <Button aria-label="Next page" size="icon" disabled={offset + limit >= page.total}
                   onClick={() => setOffset(offset + limit)}><ChevronRight size={16} /></Button>
               </div>
-            )}
           </>
         )}
     </section>

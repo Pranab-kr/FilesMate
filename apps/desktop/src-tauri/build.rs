@@ -87,6 +87,8 @@ fn main() {
         staged_sidecar.display()
     );
 
+    // Recompile the Windows icon resource even on an incremental, icon-only build.
+    println!("cargo:rerun-if-changed=icons");
     let app_manifest = tauri_build::AppManifest::new().commands(COMMANDS);
     let attributes = tauri_build::Attributes::new().app_manifest(app_manifest);
     if let Err(error) = tauri_build::try_build(attributes) {

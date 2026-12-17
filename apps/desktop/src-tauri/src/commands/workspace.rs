@@ -293,7 +293,7 @@ pub async fn execute_batch<R: Runtime>(
                 result
                     .manual_review
                     .into_iter()
-                    .map(|v| format!("Check the ledger for {}", v.source_path)),
+                    .map(|v| format!("Check History for {}", v.source_path)),
             );
         }
         Ok(json!({
@@ -490,6 +490,7 @@ pub async fn set_watcher_paused<R: Runtime>(
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SettingsPatch {
     minimize_to_tray: Option<bool>,
+    organize_by_year: Option<bool>,
     default_settle_ms: Option<u64>,
 }
 #[tauri::command]
@@ -506,6 +507,9 @@ pub async fn update_settings(
     let mut settings = AppSettings::load_or_default(paths)?;
     if let Some(v) = patch.minimize_to_tray {
         settings.minimize_to_tray = v;
+    }
+    if let Some(v) = patch.organize_by_year {
+        settings.organize_by_year = v;
     }
     if let Some(v) = patch.default_settle_ms {
         if !filesmate_core::watcher::SETTLE_RANGE.contains(&v) {

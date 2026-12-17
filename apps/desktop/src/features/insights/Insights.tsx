@@ -48,9 +48,9 @@ export default function Insights({ onSearch }: { onSearch: () => void }) {
     months: r.date.slice(0, 7) || "Undated", vendors: r.vendor, categories: r.category,
   }[slice.field] === slice.value)
   return <section className="tool expanded desk-panel">
-    <div className="tool-heading"><ChartNoAxesCombined /><h1>Spending insights</h1>
+    <div className="tool-heading"><ChartNoAxesCombined /><h1>Receipts</h1>
       <Button onClick={() => setRevision(n => n + 1)}>Refresh</Button></div>
-    <p className="description">Indexed receipts and invoices, in their original currencies. Check extracted values against the source before filing.</p>
+    <p className="description">Review receipts and invoices by currency. Check amounts against the originals before filing.</p>
     <fieldset className="filters flow" disabled={busy}>
       <label>From <input type="date" value={fromDate} onChange={e => setFrom(e.target.value)} /></label>
       <label>To <input type="date" value={toDate} onChange={e => setTo(e.target.value)} /></label>
@@ -58,10 +58,10 @@ export default function Insights({ onSearch }: { onSearch: () => void }) {
       {folderFilter && <><code>{folderFilter}</code><Button onClick={() => setFolder("")}>All folders</Button></>}
     </fieldset>
     {error && <ErrorMessage error={error} />}
-    {!report && !error && <p role="status">Reading indexed receipts…</p>}
+    {!report && !error && <p role="status">Finding receipts…</p>}
     {report && <p>{report.receiptCount} documents · {report.skipped} unavailable or missing a currency amount</p>}
-    {report && !bucket && <div className="empty-state"><p>No matching receipts. Index a folder in File Search or adjust your filters.</p>
-      <Button onClick={onSearch}>Open File Search</Button></div>}
+    {report && !bucket && <div className="empty-state"><p>No matching receipts. Make a folder searchable in Search or adjust your filters.</p>
+      <Button onClick={onSearch}>Open Search</Button></div>}
     {bucket && report && <><div className="flow mt-4">
       {report.byCurrency.map(b => <Button key={b.currency} variant={b === bucket ? "solid" : "paper"}
         aria-pressed={b === bucket} onClick={() => { setCurrency(b.currency); setSlice(undefined); setSelected("") }}>
@@ -99,7 +99,7 @@ export default function Insights({ onSearch }: { onSearch: () => void }) {
     </div>
     <fieldset className="review-bar" disabled={busy}>
       <strong>Export all {report.receiptCount} matching documents across currencies</strong>
-      <label><input type="checkbox" checked={bom} onChange={e => setBom(e.target.checked)} /> Excel UTF-8 BOM</label>
+      <label><input type="checkbox" checked={bom} onChange={e => setBom(e.target.checked)} /> Format CSV for Excel</label>
       <Button onClick={() => void save(false)}><FileSpreadsheet size={16} />Export CSV</Button>
       <Button variant="solid" onClick={() => void save(true)}><FileArchive size={16} />Tax Pack ZIP</Button>
     </fieldset>

@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f9f6ec" />
+    <script>
+      // Stop the browser restoring a scrolled position before React mounts.
+      // Only a reload replays from the top; incoming links and Back keep their targets.
+      if (performance.getEntriesByType("navigation")[0]?.type === "reload" &&
+          !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const previous = history.scrollRestoration
+        history.scrollRestoration = "manual"
+        if (location.hash) history.replaceState(history.state, "", location.href.split("#")[0])
+        scrollTo({ top: 0, behavior: "instant" })
+        // Chromium can queue a smooth scroll after pageshow. Cancel it on the
+        // next paint unless the visitor has already dismissed the intro.
+        addEventListener("pageshow", () => requestAnimationFrame(() => {
+          if (document.querySelector(".boot, header.intro")) scrollTo({ top: 0, behavior: "instant" })
+          history.scrollRestoration = previous
+        }), { once: true })
+      }
+    </script>
+    <style>
+      .boot { position: fixed; inset: 0; display: grid; place-items: center; background: #faf7ee; }
+    </style>
+    <meta
+      name="description"
+      content="Organize downloads, rename files, search their contents and review duplicates on Windows and Linux. Try FilesMate in your browser with sample files."
+    />
+    <link rel="icon" type="image/svg+xml" href="/src/assets/mark.svg" />
+    <title>FilesMate — Local-first file organizer for Windows and Linux</title>
+  </head>
+  <body>
+    <div id="root">
+      <div class="boot" role="status">
+        <img src="/src/assets/mark.svg" width="88" height="88" alt="Loading FilesMate" />
+      </div>
+    </div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

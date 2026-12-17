@@ -480,6 +480,7 @@ impl NameBuilder {
         let decision_trace = DecisionTrace {
             preview_blake3: None,
             preview_stamp: None,
+            preserve_filename: false,
             trace_version: 1,
             pipeline_tiers_used: tiers,
             model_versions: versions,

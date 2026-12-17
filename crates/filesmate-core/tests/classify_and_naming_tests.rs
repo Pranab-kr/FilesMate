@@ -34,7 +34,7 @@ fn make_extraction(text: &str, meta: &[(&str, &str)], mime_ext_mismatch: bool) -
 }
 
 #[test]
-fn image_names_use_capture_time_and_skip_opaque_stems() {
+fn image_names_use_capture_date_and_skip_opaque_stems() {
     let sb = TestSandbox::new();
     let mut collisions = CollisionTracker::new();
     let mut suggest = |name: &str, ex: &ExtractionResult| {
@@ -71,7 +71,7 @@ fn image_names_use_capture_time_and_skip_opaque_stems() {
     let first = suggest("Screenshot 2025-11-27 183944.png", &shot);
     assert_eq!(
         first.filename,
-        "2025-11-27_18-39-44_Screenshot_Project_Dashboard.png"
+        "2025-11-27_Screenshot_Project_Dashboard.png"
     );
     assert!(
         first
@@ -86,7 +86,7 @@ fn image_names_use_capture_time_and_skip_opaque_stems() {
     );
     assert_eq!(
         suggest("Screenshot 2025-11-27 184854.png", &other).filename,
-        "2025-11-27_18-48-54_Screenshot.png"
+        "2025-11-27_Screenshot.png"
     );
     let mut photo = make_extraction("", &[], false);
     photo.image = Some(filesmate_worker_api::ImageMeta {
@@ -112,16 +112,20 @@ fn image_names_use_capture_time_and_skip_opaque_stems() {
     );
     assert_eq!(
         suggest("IMG_4567.jpg", &exif).filename,
-        "2025-09-23_06-17-58_Photo_EOS_R6.jpg"
+        "2025-09-23_Photo.jpg"
     );
     assert_eq!(
         suggest("2025-09-23_06-17-58_Photo_EOS_R6_Garden.jpg", &exif).filename,
-        "2025-09-23_06-17-58_Photo_EOS_R6_Garden.jpg"
+        "2025-09-23_Photo_Garden.jpg"
+    );
+    assert_eq!(
+        suggest("IMG_4568.jpg", &exif).filename,
+        "2025-09-23_Photo (2).jpg"
     );
     let weak = make_extraction("Shopping List", &[("ocr_confidence", "0.42")], false);
     assert_eq!(
         suggest("Screenshot_20251127_250712.png", &weak).filename,
-        "2025-11-27_Screenshot.png"
+        "2025-11-27_Screenshot (2).png"
     );
     let garden = analyze_known_document(&ClassificationInput::from_extraction(
         Path::new("Garden Walk.jpg"),

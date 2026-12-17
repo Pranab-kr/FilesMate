@@ -435,6 +435,8 @@ pub struct AppSettings {
     pub theme: ThemeMode,
     pub reduce_animations: bool,
     pub minimize_to_tray: bool,
+    #[serde(default)]
+    pub organize_by_year: bool,
     pub default_settle_ms: u64,
     pub auto_apply_threshold: f32,
     pub sensitive_auto_apply_threshold: f32,
@@ -450,6 +452,7 @@ impl Default for AppSettings {
             theme: ThemeMode::System,
             reduce_animations: false,
             minimize_to_tray: true,
+            organize_by_year: false,
             default_settle_ms: 2_000,
             auto_apply_threshold: 0.85,
             sensitive_auto_apply_threshold: 0.92,

@@ -260,6 +260,9 @@ pub struct DecisionTrace {
     pub preview_blake3: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub preview_stamp: Option<String>,
+    /// Organize-only previews must keep the name even if a collision appears at commit.
+    #[serde(default)]
+    pub preserve_filename: bool,
     pub trace_version: u32,
     pub pipeline_tiers_used: Vec<u8>,
     pub model_versions: Vec<ModelVersionRef>,
@@ -287,6 +290,7 @@ impl DecisionTrace {
         Self {
             preview_blake3: None,
             preview_stamp: None,
+            preserve_filename: false,
             trace_version: 1,
             pipeline_tiers_used: vec![0],
             model_versions: Vec::new(),

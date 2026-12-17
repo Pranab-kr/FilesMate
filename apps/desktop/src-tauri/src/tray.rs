@@ -28,7 +28,7 @@ pub fn refresh<R: Runtime>(app: &AppHandle<R>, status: &Value) {
     if let Some(controls) = app.try_state::<Controls<R>>() {
         let _ = controls
             .queue
-            .set_text(format!("Review Queue ({})", status["queueCount"]));
+            .set_text(format!("Inbox ({})", status["queueCount"]));
         let _ = controls.pause.set_text(if status["paused"] == true {
             "Resume Watcher"
         } else {
@@ -56,7 +56,7 @@ pub fn watcher_notice<R: Runtime>(app: &AppHandle<R>, batch: &Value) {
     let builder = app.notification().builder().title("FilesMate");
     let notification = if batch.is_string() {
         builder
-            .body("File organized. Open the ledger for details.")
+            .body("File organized. Open History for details.")
             .action_type_id("organized")
             .extra("batchId", batch)
     } else {
@@ -68,9 +68,9 @@ pub fn watcher_notice<R: Runtime>(app: &AppHandle<R>, batch: &Value) {
 }
 
 fn notifications<R: Runtime>(app: &AppHandle<R>) {
-    let queue = Action::builder("queue", "Open Queue").build();
+    let queue = Action::builder("queue", "Open Inbox").build();
     let pause = Action::builder("pause", "Pause Watcher").build();
-    let undo = Action::builder("undo", "Undo Batch").build();
+    let undo = Action::builder("undo", "Undo Group").build();
     let _ = app.notification().register_action_types(vec![
         ActionType::builder("review")
             .actions(vec![queue.clone(), pause.clone()])
@@ -157,9 +157,9 @@ pub fn install<R: Runtime>(app: &AppHandle<R>) {
 fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let item = |id: &str, label: &str| MenuItem::with_id(app, id, label, true, None::<&str>);
     let open = item("open", "Open FilesMate")?;
-    let queue = item("queue", "Review Queue")?;
+    let queue = item("queue", "Inbox")?;
     let pause = item("pause", "Pause Watcher")?;
-    let undo = item("undo", "Undo Last Batch")?;
+    let undo = item("undo", "Undo Last Group")?;
     let quit = item("quit", "Quit")?;
     let menu = Menu::with_items(app, &[&open, &queue, &pause, &undo, &quit])?;
     let mut builder = TrayIconBuilder::new().tooltip("FilesMate").menu(&menu);

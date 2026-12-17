@@ -1,10 +1,11 @@
 import "@testing-library/jest-dom/vitest"
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import userEvent from "@testing-library/user-event"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import App from "./App"
+import { checkPathSafety } from "./lib/ipc"
 import { previewSafetyCheck } from "./lib/preview"
-import type { AppPingResponse, BatchSummary, SafetyCheckResult } from "./lib/types"
+import type { AppPingResponse, BatchSummary } from "./lib/types"
 
 const health: AppPingResponse = {
   appVersion: "0.1.9",
@@ -67,7 +68,8 @@ describe("FilesMate desktop", () => {
       get_file_inspector: () => ({ metadata: { fields: {}, size: 100, modifiedMs: 0 }, history: [], extractedSummary: "Original invoice" }),
     })
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Insights" }))
+    await user.click(screen.getByRole("button", { name: "More tools" }))
+    await user.click(screen.getByRole("button", { name: "Receipts" }))
     await user.click(await screen.findByRole("button", { name: /EUR 12.34 · 1/ }))
     await user.click(screen.getByRole("button", { name: /2026-03 12.34/ }))
     expect(screen.queryByText("/Alpine.pdf")).toBeNull()
@@ -84,7 +86,8 @@ describe("FilesMate desktop", () => {
       trash_cleanup_items: () => ({ trashedCount: 1, failed: [] }),
     })
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Clean Up" }))
+    await user.click(screen.getByRole("button", { name: "More tools" }))
+    await user.click(screen.getByRole("button", { name: "Clean up" }))
     await user.click(await screen.findByRole("button", { name: "Choose folder" }))
     await user.click(screen.getByRole("button", { name: "Analyze folder" }))
     await user.click(await screen.findByRole("checkbox", { name: /app.msi/ }))
@@ -105,7 +108,8 @@ describe("FilesMate desktop", () => {
     })
     render(<App />)
     expect(screen.queryByRole("tab", { name: "Ask FilesMate" })).toBeNull()
-    await user.click(screen.getByRole("tab", { name: "Split PDF" }))
+    await user.click(screen.getByRole("button", { name: "More tools" }))
+    await user.click(screen.getByRole("button", { name: "Split PDF" }))
     expect(await screen.findByText("Split a PDF")).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Choose PDF" }))
     await user.click(await screen.findByRole("button", { name: "Add split" }))
@@ -136,16 +140,16 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Queue" }))
+    await user.click(screen.getByRole("button", { name: /^Inbox/ }))
     await user.click((await screen.findAllByRole("button", { name: /Why this name/ }))[0]!)
     expect(screen.getByText("Boarding pass")).toBeVisible()
     await user.click(screen.getByLabelText("Select /docs/report.txt"))
-    await user.click(screen.getByRole("button", { name: /Approve 1/ }))
+    await user.click(screen.getByRole("button", { name: /Apply to 1/ }))
     expect(invoke).toHaveBeenCalledWith("execute_batch", { items: ["p1"] })
     await user.click(await screen.findByLabelText("Select all (1)"))
-    await user.click(screen.getByRole("button", { name: "Reject selected" }))
+    await user.click(screen.getByRole("button", { name: "Skip" }))
     expect(invoke).toHaveBeenCalledWith("reject_proposals", { items: ["p2"] })
-    expect(await screen.findByText(/Your queue is clear/)).toBeVisible()
+    expect(await screen.findByText(/all caught up/)).toBeVisible()
   })
 
   it("keeps edited PDF parts in place without offering to move them over the original", async () => {
@@ -158,9 +162,9 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Undo Ledger" }))
+    await user.click(screen.getByRole("button", { name: "History" }))
     await user.click(await screen.findByRole("button", { name: /Downloads/ }))
-    await user.click(await screen.findByRole("button", { name: "Undo batch" }))
+    await user.click(await screen.findByRole("button", { name: "Undo group" }))
     expect(await screen.findByRole("dialog")).toHaveTextContent(/edited PDF/i)
     expect(screen.queryByRole("button", { name: "Restore modified file" })).toBeNull()
   })
@@ -169,7 +173,7 @@ describe("FilesMate desktop", () => {
     const invoke = native({ get_batch_details: () => ({ operations: [] }), delete_history: () => 1 })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Undo Ledger" }))
+    await user.click(screen.getByRole("button", { name: "History" }))
     await user.click(await screen.findByRole("button", { name: /Downloads/ }))
     await user.click(await screen.findByRole("button", { name: "Delete history" }))
     expect(await screen.findByRole("dialog")).toHaveTextContent("Files stay in place")
@@ -194,12 +198,12 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Undo Ledger" }))
+    await user.click(screen.getByRole("button", { name: "History" }))
     await user.click(await screen.findByRole("button", { name: /Downloads/ }))
-    await user.click(await screen.findByRole("button", { name: "Undo batch" }))
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Source occupied")
+    await user.click(await screen.findByRole("button", { name: "Undo group" }))
+    expect(await screen.findByRole("dialog")).toHaveTextContent("The original name is taken")
     expect(invoke.mock.calls.some(([name]) => name === "undo_operation")).toBe(false)
-    await user.click(screen.getByRole("button", { name: "Restore with suffix" }))
+    await user.click(screen.getByRole("button", { name: "Restore with a new name" }))
     expect(invoke).toHaveBeenCalledWith("undo_operation", {
       operationId: "op1", options: { allowModified: false, onSourceConflict: "restoreWithSuffix" },
     })
@@ -215,7 +219,7 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "File Search" }))
+    await user.click(screen.getByRole("button", { name: "Search" }))
     await user.click(screen.getByRole("button", { name: "Browse folder" }))
     const list = await screen.findByRole("region", { name: "Files" })
     expect(list.querySelectorAll("button").length).toBeLessThan(25)
@@ -228,10 +232,33 @@ describe("FilesMate desktop", () => {
     }))
   })
 
+  it("lets people turn year folders on and back off in Settings", async () => {
+    const settings = { defaultSettleMs: 2000, minimizeToTray: true, organizeByYear: false }
+    const invoke = native({
+      get_settings: () => ({ settings }),
+      update_settings: ({ patch }) => ({ settings: { ...settings, ...(patch as object) } }),
+      list_watched_folders: () => ({ folders: [], status: { active: [], paused: false } }),
+      get_hardware_profile: () => ({ totalRamMb: 16000 }),
+      ai_status: () => ({ paused: { all: false } }),
+      list_model_packs: () => ({ packs: [] }),
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole("button", { name: "Settings" }))
+    const toggle = await screen.findByRole("switch", { name: "Organize by year" })
+    expect(toggle).not.toBeChecked()
+    await user.click(toggle)
+    expect(invoke).toHaveBeenCalledWith("update_settings", { patch: { organizeByYear: true } })
+    expect(toggle).toBeChecked()
+    await user.click(toggle)
+    expect(invoke).toHaveBeenCalledWith("update_settings", { patch: { organizeByYear: false } })
+    expect(toggle).not.toBeChecked()
+  })
+
   it("starts in review mode and never downloads a pack just by opening settings", async () => {
     const invoke = native({
       list_watched_folders: () => ({ folders: [], status: { active: [], paused: false } }),
-      get_settings: () => ({ settings: { defaultSettleMs: 2000, minimizeToTray: true } }),
+      get_settings: () => ({ settings: { defaultSettleMs: 2000, minimizeToTray: true, organizeByYear: false } }),
       get_worker_health: () => ({ status: "Healthy", restarts: 0, quarantinedCount: 0 }),
       get_hardware_profile: () => ({ cpuCores: 8, totalRamMb: 16000, recommendedTier: 2 }),
       ai_status: () => ({ paused: { all: false } }),
@@ -242,9 +269,9 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Settings" }))
-    expect(await screen.findByText(/Scanned text · RapidOCR/)).toBeVisible()
-    expect(await screen.findByText(/Tier 2.*OCR and semantic search/)).toBeVisible()
+    await user.click(screen.getByRole("button", { name: "Settings" }))
+    expect(await screen.findByText(/Read scanned documents/)).toBeVisible()
+    expect(screen.queryByText(/Tier 2|Worker health/)).toBeNull()
     expect(await screen.findByRole("button", { name: "Pause AI" })).toBeVisible()
     expect(screen.getByRole("button", { name: /Set up/ })).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Watch folder" }))
@@ -260,7 +287,7 @@ describe("FilesMate desktop", () => {
   it("restores a download in Settings and keeps it cancellable across tab changes", async () => {
     const invoke = native({
       list_watched_folders: () => ({ folders: [], status: { active: [], paused: false } }),
-      get_settings: () => ({ settings: { defaultSettleMs: 2000, minimizeToTray: true } }),
+      get_settings: () => ({ settings: { defaultSettleMs: 2000, minimizeToTray: true, organizeByYear: false } }),
       get_worker_health: () => ({ status: "Healthy", restarts: 0, quarantinedCount: 0 }),
       get_hardware_profile: () => ({ cpuCores: 4, totalRamMb: 16000, recommendedTier: 2 }),
       ai_status: () => ({ paused: { all: true } }),
@@ -272,30 +299,26 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Settings" }))
+    await user.click(screen.getByRole("button", { name: "Settings" }))
     expect(await screen.findByRole("progressbar")).toHaveAttribute("value", "45")
     expect(screen.getByRole("button", { name: "Resume AI" })).toBeVisible()
-    await user.click(screen.getByRole("tab", { name: "Split PDF" }))
-    await user.click(screen.getByRole("tab", { name: "Settings" }))
+    await user.click(screen.getByRole("button", { name: "More tools" }))
+    await user.click(screen.getByRole("button", { name: "Split PDF" }))
+    await user.click(screen.getByRole("button", { name: "Settings" }))
     await user.click(screen.getByRole("button", { name: "Cancel download" }))
     expect(invoke).toHaveBeenCalledWith("cancel_model_download", { packId: "smolvlm" })
   })
 
-  it("explains the sample receipt without exposing native actions in a browser", async () => {
-    const user = userEvent.setup()
+  it("keeps native actions disabled in a browser and leaves diagnostic controls out", () => {
     render(<App />)
-    await user.click(await screen.findByRole("button", { name: "Open Smart Rename" }))
-    expect(screen.getByRole("tab", { name: "Smart Rename" })).toHaveFocus()
-    expect(screen.queryByLabelText("Folder path")).toBeNull()
-    expect(screen.getByText("Paid on 14 May 2026")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Fern-Co" }))
-    expect(screen.getByText(/Document pattern/)).toHaveTextContent("Vendor · Document pattern")
-    expect(screen.queryByText("Paid on 14 May 2026")).toBeNull()
+    expect(screen.getByRole("button", {name:"Choose folder"})).toBeDisabled()
+    expect(screen.queryByText(/practice folder|Safety Inspector|Engine connected|Re-ping/)).toBeNull()
+    expect(screen.queryByRole("button", {name:"Split PDF"})).toBeNull()
   })
 
   it("scans only on request, explains suggestions and previews templates without moving files", async () => {
     const proposal = {
-      fileId: "sample", sourcePath: "/docs/raw.txt", proposedDestPath: "/docs/Invoices/Acme.txt",
+      fileId: "sample", sourcePath: "/docs/raw.txt", proposedDestPath: "/docs/Acme.txt",
       category: "invoice", confidenceBand: "high", confidence: 0.93, warnings: [],
       decisionTrace: {
         tokens: [{ renderedValue: "Acme", source: "knownDocumentPattern", tokenName: "vendor",
@@ -312,65 +335,150 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Smart Rename" }))
-    await user.click(screen.getByRole("button", { name: "Browse" }))
-    expect(await screen.findByDisplayValue("/docs")).toBeVisible()
-    await user.click(screen.getByLabelText("Include subfolders"))
+    await user.click(screen.getByRole("button", { name: "Rename" }))
+    await user.click(screen.getByText("Options"))
+    await user.click(screen.getByLabelText(/Include subfolders/))
     expect(invoke.mock.calls.some(([name]) => name === "scan_folder")).toBe(false)
-    await user.click(screen.getByRole("button", { name: "Scan folder" }))
-    expect(invoke).toHaveBeenCalledWith("scan_folder", { folderPath: "/docs", recursive: true })
+    await user.click(screen.getByRole("button", { name: "Choose folder" }))
+    expect(invoke).toHaveBeenCalledWith("scan_folder", { folderPath: "/docs", recursive: true, previewMode: "rename" })
+    expect(screen.queryByRole("region", { name: "Destination folders" })).toBeNull()
     await user.click(await screen.findByText("1 skipped"))
     expect(screen.getByText(/Still downloading/)).toBeVisible()
     await user.click(screen.getByRole("button", { name: /Why this name/ }))
     expect(screen.getByText("Supplier ACME")).toBeVisible()
     expect(screen.getByText("Replaced an invalid character.")).toBeVisible()
-    await user.click(screen.getByText("Customize the name template"))
+    await user.click(screen.getByText("Customize names"))
     await user.clear(screen.getByLabelText("Name template"))
     await user.paste("{invalid}.{ext}")
     expect(await screen.findByText(/Unknown field/)).toBeVisible()
     expect(screen.getByRole("button", { name: "Preview template" })).toBeDisabled()
-    expect(screen.getByRole("button", { name: "Suggest names from content" })).toBeDisabled()
+    expect(screen.getByRole("checkbox", { name: /Select all/ })).toBeDisabled()
     await user.clear(screen.getByLabelText("Name template"))
     await user.paste("{vendor}.{ext}")
     await user.click(screen.getByRole("button", { name: "Preview template" }))
     expect(invoke).toHaveBeenCalledWith("preview_rename", { paths: ["/docs/raw.txt"], template: "{vendor}.{ext}" })
     expect(await screen.findByText("Acme.txt")).toBeVisible()
     await user.click(screen.getByRole("checkbox", { name: /Select all/ }))
-    await user.click(screen.getByRole("button", { name: "Suggest names from content" }))
+    await user.click(screen.getByRole("button", { name: "Name from content" }))
     expect(await screen.findByText("Acme Invoice.txt")).toBeVisible()
-    expect(screen.getByRole("button", { name: "Approve 0 files" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Apply changes" })).toBeDisabled()
     expect(invoke).toHaveBeenCalledWith("suggest_content_name", { fileId: "sample" })
-    await user.click(screen.getByRole("button", { name: "Reset to scan" }))
-    expect(screen.getByText("Invoices/Acme.txt")).toBeVisible()
-    await user.clear(screen.getByLabelText("Folder path"))
-    expect(screen.queryByText("Invoices/Acme.txt")).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Use automatic names" }))
+    expect(screen.getByText("Acme.txt")).toBeVisible()
+    await user.click(screen.getByRole("button", {name:"Start over"}))
+    expect(screen.queryByText("Acme.txt")).toBeNull()
     expect(invoke.mock.calls.some(([name]) => name === "execute_batch")).toBe(false)
   })
 
-  it("keeps the created practice path and shows a failed scan for retry", async () => {
-    const folderPath = "/samples/FilesMate Practice"
+  it("shows a failed scan and lets you retry without creating practice files", async () => {
     const invoke = native({
-      create_practice_folder: () => ({ folderPath, createdFiles: ["receipt.txt", "notes.txt"] }),
+      pick_folder: () => "/docs",
       scan_folder: () => Promise.reject({ code: "WorkerTimeout", message: "Please retry" }),
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Smart Rename" }))
-    await user.click(screen.getByText("Try a practice folder"))
-    await user.type(screen.getByLabelText("Practice parent folder"), "/samples")
-    expect(invoke.mock.calls.some(([name]) => name === "create_practice_folder")).toBe(false)
-    await user.click(screen.getByRole("button", { name: "Create and scan" }))
-    expect(await screen.findByRole("alert")).toHaveTextContent("WorkerTimeout · Please retry")
-    expect(invoke).toHaveBeenCalledWith("create_practice_folder", { parentDir: "/samples" })
-    expect(invoke).toHaveBeenCalledWith("scan_folder", { folderPath, recursive: false })
-    expect(screen.getByText(/Created 2 sample files/)).toBeVisible()
-    expect(screen.getByLabelText("Folder path")).toHaveValue(folderPath)
-    expect(screen.getByRole("button", { name: "Scan folder" })).toBeEnabled()
+    await user.click(screen.getByRole("button", {name:"Choose folder"}))
+    expect(await screen.findByRole("alert")).toHaveTextContent("Please retry")
+    expect(invoke).not.toHaveBeenCalledWith("create_practice_folder", expect.anything())
+    expect(screen.getByRole("button", {name:"Choose folder"})).toBeEnabled()
+  })
+
+  it("keeps the original name in Organize and excludes conflicting suggestions from approval", async () => {
+    const items = ["photo.jpg", "photo (2).jpg"].map((name, i) => ({
+      fileId: String(i), sourcePath: `/inbox/${i}/photo.jpg`, proposedDestPath: `/inbox/Photos/${name}`,
+      confidenceBand: "high", warnings: [],
+      decisionTrace: { tokens: [], evidence: [], validationWarnings: [], sanitizationNotes: [] },
+    }))
+    const invoke = native({
+      pick_folder: () => "/inbox",
+      scan_folder: () => ({ scanId: "1", proposals: items, skipped: [] }),
+      execute_batch: () => ({ succeeded: [{ proposal: items[0] }], failed: [] }),
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole("button", { name: "Choose folder" }))
+    expect(invoke).toHaveBeenCalledWith("scan_folder", { folderPath: "/inbox", recursive: false, previewMode: "organize" })
+    await user.click(await screen.findByLabelText("Select all (1)"))
+    expect(screen.queryByRole("button", { name: /Edit name|Name from content/ })).toBeNull()
+    await user.click(screen.getByRole("button", { name: "Apply to 1 file" }))
+    expect(invoke).toHaveBeenCalledWith("execute_batch", { items: ["0"] })
+  })
+
+  it("dismisses file options on Escape or when switching actions", async () => {
+    native()
+    const user = userEvent.setup()
+    render(<App />)
+    const trigger = screen.getByText("Options")
+    await user.click(trigger)
+    const recursive = screen.getByLabelText(/Include subfolders/)
+    await user.click(recursive)
+    await user.keyboard("{Escape}")
+    expect(recursive).not.toBeVisible()
+    expect(trigger).toHaveFocus()
+    await user.click(trigger)
+    await user.click(screen.getByRole("button", { name: "Rename" }))
+    expect(recursive).not.toBeVisible()
+  })
+
+  it("groups actual destinations and limits approval to the chosen folder", async () => {
+    const files = ["Travel", "Photos", "Travel"].map((dir,i) => ({
+      fileId: String(i), sourcePath: "/inbox/"+i+".txt", proposedDestPath: "/inbox/"+dir+"/New"+i+".txt",
+      confidenceBand:"high", decisionTrace: {tokens:[], evidence:[], validationWarnings:[], sanitizationNotes:[]}, warnings:[]
+    }))
+    const invoke = native({
+      pick_files: () => files.map(f=>f.sourcePath),
+      preview_shell_selection: () => files,
+      execute_batch: () => ({succeeded:[{proposal:files[1],destPath:"/inbox/Photos/New1.txt"}], failed:[]})
+    })
+    const user = userEvent.setup()
+    render(<App/>)
+    await user.click(screen.getByRole("button",{name:"Both"}))
+    await user.click(screen.getByRole("button",{name:"Select files"}))
+    expect(invoke).toHaveBeenCalledWith("preview_shell_selection", { paths: files.map(f=>f.sourcePath), previewMode: "both" })
+    await user.click(await screen.findByLabelText("Select all (3)"))
+    await user.click(screen.getByRole("button",{name:/Photos 1 file/}))
+    expect(screen.getByRole("button",{name:"Apply changes"})).toBeDisabled()
+    expect(screen.queryByText("New0.txt")).toBeNull()
+    await user.click(screen.getByLabelText("Select all (1)"))
+    await user.click(screen.getByRole("button",{name:"Apply to 1 file"}))
+    expect(invoke).toHaveBeenCalledWith("execute_batch",{items:["1"]})
+    expect(await screen.findByText("1 file organized")).toBeVisible()
+    expect(screen.getByText("New0.txt")).toBeVisible()
+  })
+
+  it("leaves failed changes for review and shows the actual saved name on success", async () => {
+    const items = ["one", "two"].map((fileId) => ({
+      fileId, sourcePath: "/docs/" + fileId + ".pdf", proposedDestPath: "/docs/Bills/2026/" + fileId + ".pdf",
+      confidenceBand: "high", warnings: [],
+      decisionTrace: { tokens: [], evidence: [], validationWarnings: [], sanitizationNotes: [] },
+    }))
+    const invoke = native({
+      pick_folder: () => "/docs",
+      scan_folder: () => ({ scanId: "1", proposals: items, skipped: [] }),
+      execute_batch: ({ items: ids }) => (ids as string[]).length === 2
+        ? { succeeded: [{ proposal: items[0] }], failed: ["File two is busy"] }
+        : { succeeded: [{ proposal: items[1], destPath: "/docs/Bills/2026/two-1.pdf" }], failed: [] },
+    })
+    const user = userEvent.setup()
+    render(<App />)
+    await user.click(screen.getByRole("button", { name: "Choose folder" }))
+    expect(await screen.findByText("Bills / 2026")).toBeVisible()
+    await user.click(screen.getByLabelText("Select all (2)"))
+    await user.click(screen.getByRole("button", { name: "Apply to 2 files" }))
+    expect(await screen.findByRole("alert")).toHaveTextContent("File two is busy")
+    expect(screen.queryByLabelText("Select /docs/one.pdf")).toBeNull()
+    await user.click(screen.getByLabelText("Select /docs/two.pdf"))
+    await user.click(screen.getByRole("button", { name: "Apply to 1 file" }))
+    expect(invoke).toHaveBeenCalledWith("execute_batch", { items: ["two"] })
+    expect(await screen.findByText("two-1.pdf")).toBeVisible()
+    expect(screen.queryByRole("alert")).toBeNull()
   })
 
   it("keeps rule tests separate from saving and requires confirmation to delete a rule", async () => {
     let rules: unknown[] = []
     const invoke = native({
+      pick_folder: () => "/docs",
+      scan_folder: () => ({scanId: "scan", proposals: [], skipped: []}),
       list_rules: () => ({ rules }),
       test_rule_against_folder: () => ({ matches: [] }),
       upsert_rule: ({ rule }) => {
@@ -381,15 +489,14 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Smart Rename" }))
-    await user.type(screen.getByLabelText("Folder path"), "/docs")
+    await user.click(screen.getByRole("button", { name: "Choose folder" }))
     await user.click(screen.getByRole("button", { name: "Rules" }))
     expect(await screen.findByRole("dialog")).toBeVisible()
     await user.type(screen.getByLabelText("Rule name"), "Trips")
     await user.type(screen.getByLabelText("Target subfolder"), "Travel")
-    expect(screen.getByRole("button", { name: "Test rule" })).toBeDisabled()
+    expect(screen.getByRole("button", { name: "Preview rule" })).toBeDisabled()
     await user.type(screen.getByLabelText("Extensions"), ".PDF, txt")
-    await user.click(screen.getByRole("button", { name: "Test rule" }))
+    await user.click(screen.getByRole("button", { name: "Preview rule" }))
     expect(await screen.findByText("No files matched this rule.")).toBeVisible()
     expect(invoke).toHaveBeenCalledWith("test_rule_against_folder", { folderPath: "/docs", rule: {
       name: "Trips", conditions: { matchMode: "all", extIn: ["pdf", "txt"], textContainsAny: [] },
@@ -405,152 +512,59 @@ describe("FilesMate desktop", () => {
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   })
 
-  it("labels browser results, runs the sample chips and clears a previous verdict", async () => {
-    const user = userEvent.setup()
-    render(<App />)
-    expect(screen.getByText("Browser preview")).toBeVisible()
-    expect(await screen.findByText("No moves recorded yet")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: /System32/ }))
-    expect(await screen.findByText("Blocked")).toBeVisible()
-    expect(screen.getByText("protectedOsSubtree")).toBeVisible()
-    expect(screen.getByText(/No filesystem checks/)).toBeVisible()
-    await user.click(screen.getByRole("button", { name: /passwd/ }))
-    expect(await screen.findByText(/“\/etc”/)).toBeVisible()
-    await user.click(screen.getByRole("button", { name: /\.git/ }))
-    expect(await screen.findByText("insideCodeProject")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: /invoice.pdf/ }))
-    expect(await screen.findByText("Allowed")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: "Clear path" }))
-    expect(screen.queryByText("Allowed")).toBeNull()
-    expect(screen.getByRole("textbox", { name: "File or folder path" })).toHaveFocus()
-  })
-
   it("persists theme and motion preferences and supports keyboard navigation", async () => {
     const user = userEvent.setup()
     const app = render(<App />)
     await user.click(screen.getByRole("button", { name: "Dark theme" }))
+    await user.click(screen.getByRole("button", {name:"Settings"}))
     await user.click(screen.getByRole("switch", { name: /Reduce motion/ }))
-    expect(document.documentElement).toHaveAttribute("data-theme", "dark")
-    expect(document.documentElement).toHaveAttribute("data-motion", "reduced")
     app.unmount()
     render(<App />)
-    expect(screen.getByRole("switch")).toBeChecked()
-    expect(screen.getByRole("button", { name: "Dark theme" })).toHaveAttribute("aria-pressed", "true")
+    expect(document.documentElement).toHaveAttribute("data-theme", "dark")
+    expect(document.documentElement).toHaveAttribute("data-motion", "reduced")
     await user.click(screen.getByRole("button", { name: "Light theme" }))
     expect(document.documentElement).toHaveAttribute("data-theme", "light")
-    await user.click(screen.getByRole("tab", { name: "Overview" }))
+    await user.click(screen.getByRole("button", {name:"Files"}))
     await user.keyboard("{ArrowDown}")
-    expect(await screen.findByRole("heading", { level: 1, name: "Safety Inspector" })).toBeVisible()
+    expect(screen.getByRole("button", {name:"Inbox"})).toHaveFocus()
   })
 
-  it("uses native health, latency and journal data and re-pings on demand", async () => {
+  it("checks availability quietly and displays recent changes", async () => {
     const invoke = native()
-    const user = userEvent.setup()
     render(<App />)
-    expect(await screen.findByText("Engine connected")).toBeVisible()
+    expect(await screen.findByText("Downloads")).toBeVisible()
     expect(invoke).toHaveBeenCalledWith("app_ping", {})
-    expect(screen.getByText("v0.1.9")).toBeVisible()
-    expect(screen.getByText("v0.1.8")).toBeVisible()
-    expect(screen.getByText("Linux")).toBeVisible()
-    expect(screen.getByLabelText("Ping latency")).toHaveTextContent(/ms/)
-    expect(await screen.findByText(batch.watchedRoot)).toBeVisible()
-    expect(invoke).toHaveBeenCalledWith("list_history_batches", { limit: 3, offset: 0 })
-    await user.click(screen.getByRole("button", { name: /Re-ping Engine/ }))
-    expect(invoke.mock.calls.filter(([name]) => name === "app_ping")).toHaveLength(2)
+    expect(invoke).toHaveBeenCalledWith("list_history_batches", {limit:3, offset:0})
+    expect(screen.queryByText(/Engine connected|Ping latency/)).toBeNull()
   })
 
-  it("shows a degraded journal separately from connection failures", async () => {
-    native({ app_ping: () => ({ ...health, journalReady: false }) })
-    render(<App />)
-    expect(await screen.findByText("Journal unavailable")).toBeVisible()
-    expect(screen.queryByText("Ready")).toBeNull()
-    expect(screen.queryByText("Browser preview")).toBeNull()
+  it("warns if undo is unavailable", async () => {
+    native({app_ping:()=>({...health,journalReady:false})})
+    render(<App/>)
+    expect(await screen.findByRole("alert")).toHaveTextContent("History is unavailable")
   })
 
-  it("sends flat path and watchedRoot arguments and displays native reason fields", async () => {
-    const invoke = native({
-      check_path_safety: () => ({
-        allowed: false,
-        reason: { kind: "pathTooLong", length: 4999, limit: 4000 },
-        warnings: [],
-      }),
-    })
-    const user = userEvent.setup()
-    render(<App />)
-    await user.click(screen.getByRole("button", { name: /Open inspector/ }))
-    await user.type(screen.getByLabelText(/Watched folder/), "/home/me")
-    await user.type(screen.getByLabelText("File or folder path"), "/home/me/demo.txt")
-    expect(await screen.findByText("pathTooLong")).toBeVisible()
-    expect(screen.getByText(/4999.*4000/)).toBeVisible()
-    expect(invoke).toHaveBeenCalledWith("check_path_safety", { path: "/home/me/demo.txt", watchedRoot: "/home/me" })
-    await user.click(screen.getByRole("tab", { name: "Overview" }))
-    expect(screen.getByLabelText(/Watched folder/)).toHaveValue("/home/me")
-  })
-
-  it("does not let a slow success overwrite the latest blocked path", async () => {
-    let finish!: (result: SafetyCheckResult) => void
-    const pending = new Promise<SafetyCheckResult>(resolve => { finish = resolve })
-    const invoke = native({
-      check_path_safety: ({ path }) => path === "/etc/passwd"
-        ? { allowed: false, reason: { kind: "protectedOsSubtree", matchedSubtree: "/etc" }, warnings: [] }
-        : pending,
-    })
-    const user = userEvent.setup()
-    render(<App />)
-    await user.click(screen.getByRole("button", { name: /invoice/ }))
-    await waitFor(() => expect(invoke).toHaveBeenCalledWith("check_path_safety", {
-      path: "C:\\Users\\me\\Downloads\\invoice.pdf",
-    }))
-    await user.click(screen.getByRole("button", { name: /passwd/ }))
-    expect(await screen.findByText("Blocked")).toBeVisible()
-    await act(async () => finish({ allowed: true, warnings: [] }))
-    expect(screen.getByText("Blocked")).toBeVisible()
-    expect(screen.queryByText("Allowed")).toBeNull()
-  })
-
-  it("shows an engine-reported project marker outside the path and clears it on recheck", async () => {
-    native({
-      check_path_safety: ({ path }) => path === "/home/me/work/report.pdf" ? {
-        allowed: false,
-        reason: { kind: "insideCodeProject", projectRoot: "/home/me/work", marker: ".hg" },
-        warnings: [],
-      } : {
-        allowed: true,
-        warnings: [{ kind: "metadataLossRiskCrossVolume", detail: "Review the destination volume." }],
-      },
-    })
-    const user = userEvent.setup()
-    render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Overview" }))
-    await user.keyboard("{ArrowRight}")
-    expect(screen.getByRole("tab", { name: "Safety Inspector" })).toHaveFocus()
-    const input = screen.getByLabelText("File or folder path")
-    await user.type(input, "/home/me/work/report.pdf{Enter}")
-    expect(await screen.findByText("Blocked")).toBeVisible()
-    expect(input).toHaveFocus()
-    expect(screen.getByRole("button", { name: "Root details" })).toHaveTextContent("/")
-    expect(screen.getByRole("button", { name: "Subtree details" })).toHaveTextContent("home/me/work")
-    expect(screen.getByRole("button", { name: "Leaf details" })).toHaveTextContent("report.pdf")
-    await user.click(screen.getByRole("button", { name: "Marker details" }))
-    expect(screen.getByText("/home/me/work · .hg")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: /invoice.pdf/ }))
-    expect(await screen.findByText("Review the destination volume.")).toBeVisible()
-    expect(screen.queryByText(/\.hg/)).toBeNull()
-    expect(screen.getByRole("button", { name: "Root details" })).toHaveTextContent("C:\\")
+  it("retains native path protections without displaying path test controls", async () => {
+    const invoke = native({check_path_safety: () => ({
+      allowed:false, reason:{kind:"pathTooLong",length:4999,limit:4000},warnings:[]
+    })})
+    const request={path:"/home/me/demo.txt",watchedRoot:"/home/me"}
+    expect((await checkPathSafety(request)).reason).toMatchObject({kind:"pathTooLong",length:4999})
+    expect(invoke).toHaveBeenCalledWith("check_path_safety", request)
   })
 
   it("opens a ledger entry and reads a fresh page on refresh", async () => {
     const invoke = native()
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("button", { name: "Open ledger" }))
+    await user.click(screen.getByRole("button", { name: "History" }))
     await user.click(await screen.findByRole("button", { name: /Downloads/ }))
-    expect(screen.getByText(batch.batchId)).toBeVisible()
+    expect(screen.queryByText(batch.batchId)).toBeNull()
     expect(screen.getByText(/0 failed · 0 for review/)).toBeVisible()
     await user.click(screen.getByRole("button", { name: "Refresh" }))
     await waitFor(() => expect(invoke.mock.calls.filter(([name, args]) =>
       name === "list_history_batches" && args.limit === 12)).toHaveLength(2))
-    expect(await screen.findByText(batch.watchedRoot)).toBeVisible()
+    expect((await screen.findAllByText(batch.watchedRoot))[0]).toBeVisible()
   })
 
   it("limits journal pages and restarts pagination for a search", async () => {
@@ -559,11 +573,11 @@ describe("FilesMate desktop", () => {
     })
     const user = userEvent.setup()
     render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Undo Ledger" }))
+    await user.click(screen.getByRole("button", { name: "History" }))
     await user.click(await screen.findByRole("button", { name: "Next page" }))
     await waitFor(() => expect(invoke).toHaveBeenCalledWith("list_history_batches", { offset: 12, limit: 12 }))
     await user.type(screen.getByRole("searchbox"), "receipts")
-    expect(await screen.findByText(/No batches match/)).toBeVisible()
+    expect(await screen.findByText(/No changes match/)).toBeVisible()
     expect(invoke).toHaveBeenCalledWith("list_history_batches", { limit: 12, offset: 0, query: "receipts" })
   })
 
@@ -573,25 +587,15 @@ describe("FilesMate desktop", () => {
       list_history_batches: () => Promise.reject(new Error("Journal locked")),
       check_path_safety: () => Promise.reject("Inspection failed"),
     })
-    const user = userEvent.setup()
     render(<App />)
-    expect(await screen.findByText("Internal · Engine stopped")).toBeVisible()
+    expect(await screen.findByText("Engine stopped")).toBeVisible()
     expect(await screen.findByText("Journal locked")).toBeVisible()
-    await user.click(screen.getByRole("button", { name: /invoice/ }))
-    expect(await screen.findByText("Inspection failed")).toBeVisible()
-    expect(screen.getAllByRole("alert")).toHaveLength(3)
-    expect(screen.queryByText("Browser preview")).toBeNull()
-    expect(screen.queryByText("Allowed")).toBeNull()
+    await expect(checkPathSafety({path:"/invoice.pdf"})).rejects.toBe("Inspection failed")
+    expect(screen.getAllByRole("alert")).toHaveLength(2)
   })
 
-  it("blocks nested subfolder files beneath a watched root in browser preview parity", async () => {
-    const user = userEvent.setup()
-    render(<App />)
-    await user.click(screen.getByRole("tab", { name: "Safety Inspector" }))
-    await user.type(screen.getByLabelText(/Watched folder/), "/home/u/Downloads")
-    await user.type(screen.getByLabelText("File or folder path"), "/home/u/Downloads/sub/file.pdf")
-    expect(await screen.findByText("notTopLevelLooseFile")).toBeVisible()
-    expect(screen.getByText("Blocked")).toBeVisible()
+  it("blocks nested files beneath a watched folder in browser preview", () => {
+    expect(previewSafetyCheck({path:"/home/u/Downloads/sub/file.pdf",watchedRoot:"/home/u/Downloads"}).reason?.kind).toBe("notTopLevelLooseFile")
   })
 
   it("blocks root-only and protected watched roots in browser preview parity", () => {

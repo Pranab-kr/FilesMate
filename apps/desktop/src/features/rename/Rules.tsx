@@ -150,9 +150,9 @@ function RuleEditor({ folder, onChange }: RulesProps) {
           onChange={e => setTemplate(e.target.value)} /></label>
         <div><label className="recursive"><input type="checkbox" checked={autoApply} onChange={e => setAutoApply(e.target.checked)} />
           Apply automatically in folders that allow it</label></div>
-        <p>{folder ? <>Test top-level files in <bdi>{folder}</bdi></> : "Choose a folder in Smart Rename to test this rule."}</p>
+        <p>{folder ? <>Preview files in <bdi>{folder}</bdi></> : "Choose a folder in Organize to preview this rule."}</p>
         <div className="flex gap-3">
-          <Button type="submit" disabled={!valid || !folder}>Test rule</Button>
+          <Button type="submit" disabled={!valid || !folder}>Preview rule</Button>
           <Button variant="solid" disabled={!valid} onClick={() => void run(save)}>Save rule</Button>
         </div>
       </form>
