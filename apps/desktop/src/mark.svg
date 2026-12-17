@@ -1,15 +1,43 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40">
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 128 128" fill="none">
   <defs>
-    <linearGradient id="cloth" x2=".25" y2="1">
-      <stop stop-color="#4d967c"/>
-      <stop offset="1" stop-color="#1f5a48"/>
+    <linearGradient id="fm-back" x2=".3" y2="1">
+      <stop stop-color="#46cfa6"/><stop offset=".48" stop-color="#097258"/><stop offset="1" stop-color="#083c34"/>
+    </linearGradient>
+    <linearGradient id="fm-gold" x2=".16" y2="1">
+      <stop stop-color="#ffe196"/><stop offset=".36" stop-color="#ffb340"/><stop offset="1" stop-color="#d97822"/>
+    </linearGradient>
+    <linearGradient id="fm-paper" x2=".04" y2="1">
+      <stop stop-color="#fffefa"/><stop offset=".35" stop-color="#fff7dc"/><stop offset="1" stop-color="#d5c491"/>
+    </linearGradient>
+    <linearGradient id="fm-face" x1=".1" y1="0" x2=".8" y2="1">
+      <stop stop-color="#51dbac"/><stop offset=".35" stop-color="#1daa83"/><stop offset=".71" stop-color="#087e64"/><stop offset="1" stop-color="#075b50"/>
+    </linearGradient>
+    <linearGradient id="fm-edge" x2=".21" y2="1">
+      <stop stop-color="#bbffe4"/><stop offset=".42" stop-color="#61d6af"/><stop offset="1" stop-color="#1c8d74"/>
+    </linearGradient>
+    <linearGradient id="fm-fold" x1="0" y1=".2" x2="1" y2=".8">
+      <stop stop-color="#a4dbbd"/><stop offset=".51" stop-color="#fffae8"/><stop offset="1" stop-color="#b8e6d2"/>
     </linearGradient>
   </defs>
-  <path fill="#174c3d" d="M2 11q0-3 3-3l28-3q4-.5 4 3v23q0 3-4 3H5q-3 0-3-3Z"/>
-  <path fill="#e5a353" d="m6 10 24-6 5 16-24 6Z"/>
-  <path fill="#fff4d6" stroke="#d9bc85" stroke-width=".6" d="m8 7 26 4-2 18-26-4Z"/>
-  <path fill="url(#cloth)" stroke="#205747" stroke-width=".8" d="M2 14q0-3 3-3h9q2 0 3 2l2 3h17q3 0 2.5 3l-2 13q-.5 3-4 3H6q-3 0-3-3Z"/>
-  <rect x="12.5" y="20.5" width="15" height="8" rx="1.4" fill="#dfad66" stroke="#764828"/>
-  <path fill="#ffecd0" d="M15 22h10v5H15Z"/>
-  <path stroke="#986639" stroke-width=".85" d="M17 24.5h6"/>
+  <g class="mark-folder">
+    <path fill="url(#fm-back)" stroke="#116554" stroke-width="1.5" d="M7 31Q7 15 23 15h20q6 0 10 5l6 7h46q16 0 16 16l-4 57q-1 16-17 16H28q-16 0-17-16Z"/>
+    <path stroke="#93f5cc" stroke-width="1.7" d="M8 35v-5q0-14 15-14h19q6 0 10 5l6 7h44"/>
+    <g class="mark-divider">
+      <rect x="23" y="19" width="83" height="73" rx="8" transform="rotate(-10 64 55)" fill="url(#fm-gold)" stroke="#d08d36" stroke-width="1.2"/>
+      <path stroke="#fff0bd" stroke-width="1.5" stroke-linecap="round" d="m25 26 64-11"/>
+    </g>
+    <g class="mark-sheet" transform="rotate(6 64 64)">
+      <rect x="18" y="28" width="90" height="65" rx="8" fill="#714115" opacity=".22"/>
+      <rect x="18" y="25" width="90" height="65" rx="8" fill="url(#fm-paper)" stroke="#fff" stroke-width="1.5"/>
+      <path stroke="#98bdac" stroke-width="3.5" stroke-linecap="round" d="M30 35h24m-24 8h40"/>
+    </g>
+    <g class="mark-flap">
+      <path fill="#06443d" d="M4 57q-1-11 11-11h44q5 0 9-4l5-5q4-4 10-4h30q12 0 11 13l-6 56q-2 16-18 16H28q-16 0-18-16Z"/>
+      <path fill="url(#fm-face)" stroke="url(#fm-edge)" stroke-width="1.7" d="M5 57q-1-10 10-10h44q6 0 10-4l5-5q4-4 10-4h29q11 0 10 12l-6 54q-2 14-17 14H28q-15 0-17-14Z"/>
+      <path stroke="#d1ffed" stroke-opacity=".65" stroke-linecap="round" stroke-width="1.4" d="M10 50q2-2 6-2h43q6 0 11-4l5-5q4-4 10-4h27"/>
+      <path fill="#02483c" opacity=".33" d="M34 100 39 66q1-7 7-7h4l14 17 14-17h4q6 0 7 7l5 34H80l-3-21-13 15-13-15-3 21Z"/>
+      <path fill="#fffcf0" d="m34 97 5-34q1-7 7-7h4l5 6-7 35Zm60 0-5-34q-1-7-7-7h-4l-5 6 7 35Z"/>
+      <path fill="url(#fm-fold)" d="m50 56 14 17 14-17 3 16-17 20-17-20Z"/>
+    </g>
+  </g>
 </svg>

@@ -199,6 +199,7 @@ pub async fn scan_folder(
     recursive: Option<bool>,
     include_hidden: Option<bool>,
     rule_ids: Option<Vec<String>>,
+    preview_mode: Option<filesmate_core::pipeline::PreviewMode>,
 ) -> Result<ScanFolderResponse, ApiError> {
     let trimmed = folder_path.trim().to_string();
     if trimmed.is_empty() {
@@ -211,6 +212,7 @@ pub async fn scan_folder(
     let mut options = ScanFolderOptions::new(PathBuf::from(trimmed), recursive.unwrap_or(false));
     options.include_hidden = include_hidden.unwrap_or(false);
     options.rule_ids = rule_ids;
+    options.preview_mode = preview_mode.unwrap_or_default();
 
     let core = state.core();
     let worker = state.worker();

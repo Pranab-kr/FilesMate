@@ -36,15 +36,15 @@ export default function Cleanup({ onLedger }: { onLedger: () => void }) {
     try { await fn() } catch (err) { setError(errorMessage(err)) } finally { setBusy("") }
   }
   return <section className="tool expanded desk-panel">
-    <div className="tool-heading"><Brush /><h1>Clean Up</h1></div>
-    <p className="description">Find duplicate files, photo bursts, old installers in Downloads and large files by last modification date.</p>
+    <div className="tool-heading"><Brush /><h1>Clean up</h1></div>
+    <p className="description">Look for duplicate files, similar photos, old installers and large files.</p>
     <fieldset className="filters flow" disabled={!!busy}>
       <Button onClick={() => void run("Selecting…", async () => {
         const value = await pickFolder()
         if (value) { reset(); setFolder(value) }
       })}><FolderOpen size={16} />Choose folder</Button>
-      <label>At least <input type="number" min={0} value={days} onChange={e => { reset(); setDays(Number(e.target.value)) }} /> days old</label>
-      <label>Large files ≥ <input type="number" min={1} value={mb} onChange={e => { reset(); setMb(Number(e.target.value)) }} /> MiB</label>
+      <details><summary>Size and age</summary><label>At least <input type="number" min={0} value={days} onChange={e => { reset(); setDays(Number(e.target.value)) }} /> days old</label>
+      <label>Large files ≥ <input type="number" min={1} value={mb} onChange={e => { reset(); setMb(Number(e.target.value)) }} /> MB</label></details>
       <Button variant="solid" disabled={!folder || days < 0 || !Number.isInteger(days) || mb < 1 || !Number.isInteger(mb)}
         onClick={() => void run("Comparing local files…", async () => {
           reset()
@@ -54,7 +54,7 @@ export default function Cleanup({ onLedger }: { onLedger: () => void }) {
     <code>{folder}</code>
     {error && <ErrorMessage error={error} />}
     {(message || busy) && <p role="status" className="practice-notice">{busy || message}</p>}
-    {moved && <Button onClick={onLedger}>Open Undo Ledger</Button>}
+    {moved && <Button onClick={onLedger}>Open History</Button>}
     {scan && <fieldset disabled={!!busy}>
       <div className="review-bar">
         <div className="grow"><strong>{selected.size} selected · {size(bytes)}</strong>
@@ -96,7 +96,7 @@ export default function Cleanup({ onLedger }: { onLedger: () => void }) {
         <Dialog.Portal><Dialog.Backdrop className="rules-backdrop" />
           <Dialog.Popup className="rules-popup">
             <Dialog.Title>Move {paths.length} selected files to Trash?</Dialog.Title>
-            <Dialog.Description>Restore these files from your system Trash or Recycle Bin. They won’t appear in the Undo Ledger.</Dialog.Description>
+            <Dialog.Description>Restore these files from your system Trash or Recycle Bin. They won’t appear in History.</Dialog.Description>
             {paths.map(path => <code className="record-line break-all" key={path}>{path}</code>)}
             <div className="flow"><Button onClick={() => setConfirm(false)}>Cancel</Button>
               <Button variant="solid" onClick={() => {

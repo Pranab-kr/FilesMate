@@ -6,7 +6,6 @@ import type {
   CheckPathSafetyRequest,
   ListHistoryBatchesRequest,
   ListHistoryBatchesResponse,
-  PracticeFolder,
   Proposal,
   Rule,
   RuleDraft,
@@ -27,8 +26,8 @@ export function isBrowserPreview() {
 export async function appPing(): Promise<AppPingResponse> {
   if (!isBrowserPreview()) return invoke<AppPingResponse>("app_ping", {})
   return {
-    appVersion: "0.1.0",
-    coreVersion: "0.1.0",
+    appVersion: "0.2.0",
+    coreVersion: "0.2.0",
     platform: /Linux/i.test(navigator.userAgent) ? "linux" : "windows",
     journalReady: true,
   }
@@ -48,8 +47,10 @@ export async function listHistoryBatches(
   return { batches: [], total: 0 }
 }
 
-export function scanFolder(folderPath: string, recursive: boolean) {
-  return invoke<ScanResult>("scan_folder", { folderPath, recursive })
+export type PreviewMode = "organize" | "rename" | "both"
+
+export function scanFolder(folderPath: string, recursive: boolean, previewMode: PreviewMode) {
+  return invoke<ScanResult>("scan_folder", { folderPath, recursive, previewMode })
 }
 
 export function pickFolder() {
@@ -58,8 +59,8 @@ export function pickFolder() {
 
 export type ShellRequest = { action: "smart-rename" | "organize"; paths: string[] }
 export const takeShellRequests = () => invoke<ShellRequest[]>("take_shell_requests")
-export const previewShell = (paths: string[], template?: string) =>
-  invoke<Proposal[]>("preview_shell_selection", { paths, template })
+export const previewShell = (paths: string[], previewMode: PreviewMode) =>
+  invoke<Proposal[]>("preview_shell_selection", { paths, previewMode })
 export const setContextMenu = (manager: string, enabled: boolean) =>
   invoke<void>("set_context_menu", { manager, enabled })
 
@@ -91,10 +92,6 @@ export const trashCleanup = (scanId: string, paths: string[]) =>
   invoke<{ trashedCount: number; failed: string[] }>("trash_cleanup_items", { scanId, paths, confirmed: true })
 export const organizeDuplicates = (scanId: string, paths: string[]) =>
   invoke<{ moved: number; failed: number }>("organize_duplicates", { scanId, paths })
-
-export function createPracticeFolder(parentDir?: string) {
-  return invoke<PracticeFolder>("create_practice_folder", parentDir ? { parentDir } : {})
-}
 
 export function previewRename(paths: string[], template: string) {
   return invoke<{ previews: Proposal[] }>("preview_rename", { paths, template })

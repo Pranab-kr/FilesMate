@@ -3,38 +3,40 @@
 [![Windows and Linux CI](https://github.com/Pranab-kr/FilesMate/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Pranab-kr/FilesMate/actions/workflows/ci.yml)
 [![Latest release](https://img.shields.io/github/v/release/Pranab-kr/FilesMate)](https://github.com/Pranab-kr/FilesMate/releases/latest)
 
-FilesMate is a local-first file organizer for Windows and Linux. Preview a batch rename, find a document by its contents, or group duplicate photos. You can try it on practice files before pointing it at your own folders.
+FilesMate is a local-first file organizer for Windows and Linux. Preview a batch rename, find a document by its contents, or group duplicate photos. You choose which suggestions to apply.
 
 **No model download is required** for rule-based organization, rename templates, keyword search, or PDF splitting.
 
-[Download FilesMate](https://github.com/Pranab-kr/FilesMate/releases/latest) · [Try it in five minutes](#try-it-in-five-minutes) · [Build from source](#build-from-source) · [Report a problem](https://github.com/Pranab-kr/FilesMate/issues)
+[Try the live demo](https://pranab-kr.github.io/FilesMate/) · [Download FilesMate](https://github.com/Pranab-kr/FilesMate/releases/latest) · [Try it in five minutes](#try-it-in-five-minutes) · [Build from source](#build-from-source) · [Report a problem](https://github.com/Pranab-kr/FilesMate/issues)
 
 ## Install
 
 ### Windows x64
 
-Download the **[v0.1.0 setup executable](https://github.com/Pranab-kr/FilesMate/releases/download/v0.1.0/FilesMate_0.1.0_x64-setup.exe)** and run it. The unsigned MSIX is for testing or [deployment with your own signing certificate](packaging/windows/README.md).
+Download the **[v0.2.0 setup executable](https://github.com/Pranab-kr/FilesMate/releases/download/v0.2.0/FilesMate_0.2.0_x64-setup.exe)** and run it. The unsigned MSIX is for testing or [deployment with your own signing certificate](packaging/windows/README.md).
 
 ### Linux x86-64 · Arch testing
 
-Download the [v0.1.0 AppImage](https://github.com/Pranab-kr/FilesMate/releases/download/v0.1.0/FilesMate_0.1.0_amd64.AppImage) and [Linux checksum](https://github.com/Pranab-kr/FilesMate/releases/download/v0.1.0/SHA256SUMS-linux.txt) into the same folder. The `amd64` package is for Intel and AMD x86-64 systems. From that folder, run:
+Download the [v0.2.0 AppImage](https://github.com/Pranab-kr/FilesMate/releases/download/v0.2.0/FilesMate_0.2.0_amd64.AppImage) and [Linux checksum](https://github.com/Pranab-kr/FilesMate/releases/download/v0.2.0/SHA256SUMS-linux.txt) into the same folder. The `amd64` package is for Intel and AMD x86-64 systems. From that folder, run:
 
 ```bash
 sha256sum -c SHA256SUMS-linux.txt
-chmod +x FilesMate_0.1.0_amd64.AppImage
-./FilesMate_0.1.0_amd64.AppImage
+chmod +x FilesMate_0.2.0_amd64.AppImage
+./FilesMate_0.2.0_amd64.AppImage
 ```
 
-If Arch reports a missing `libfuse.so.2`, install `fuse2` with `sudo pacman -S fuse2` or run `./FilesMate_0.1.0_amd64.AppImage --appimage-extract-and-run`.
+If Arch reports a missing `libfuse.so.2`, install `fuse2` with `sudo pacman -S fuse2` or run `./FilesMate_0.2.0_amd64.AppImage --appimage-extract-and-run`.
 
 For Linux test reports, include your desktop environment, Wayland or X11, the AppImage filename, and any terminal error. Remove private filenames and paths before posting.
 
 ## Try it in five minutes
 
-1. Open **Smart Rename → Try a practice folder**. Choose a location and select **Create and scan**.
-2. Expand **Customize the name template**. Enter `Trip_{counter}_{original}.{ext}` and press **Preview template**. This keeps the original folders and file extensions.
-3. Check the proposed names, edit any you want, select a few files, and approve.
-4. Open **Undo Ledger** and expand the batch. Restore one file or undo the batch. FilesMate checks for changes and occupied paths before restoring.
+1. Open **Files**. Choose **Organize** to keep filenames, **Rename** to keep folders, or **Both** to change names and folders together.
+2. Choose a folder, select files, or drop them into the window. Select a destination to narrow the list. In Rename, use **Customize names** to preview a name style.
+3. Check the files you want to change and select **Apply**. In Organize, files that would need a new name are skipped.
+4. Open **History** and expand a group to undo one file or the entire group. FilesMate checks for changes and occupied paths before restoring.
+
+By default, photos go straight into `Images/Photos`. Turn on **Settings → Folder layout → Organize by year** for folders like `Images/Photos/2026`. This applies to photos, screenshots, financial documents and tickets in new previews and watched folders. Custom rules keep their own folder layouts.
 
 **Deleting history is different from undoing a move.** It leaves files where they are and permanently removes the corresponding undo records. Clearing history skips active and unresolved batches.
 
@@ -42,16 +44,16 @@ For Linux test reports, include your desktop environment, Wayland or X11, the Ap
 
 | Tool | Workflow |
 | --- | --- |
-| Smart Rename | Drop files or scan a folder, apply a template, or suggest names from document titles, invoice vendors, and image content. |
-| Watched folders | Start in **Review only** mode. Review incoming files in **Queue**, or opt into automatic high-confidence rules. Watches cover the top level while FilesMate runs. |
-| File Search | Choose **Index folder** to search file contents. Reindex after moving files or changing model packs. |
-| Split PDF | Preview page ranges, edit output names, and create separate PDFs beside the original. |
-| Insights | Explore indexed receipts by vendor, date, and currency. Export a CSV or a ZIP with supporting documents. |
-| Clean Up | Review exact duplicates and similar photos. **Move to Duplicates** is undoable. Items sent to Trash must be restored through the system Trash or Recycle Bin. |
+| Files | Preview folders and names. In Rename or Both, choose **Name from content** to use document titles, invoice vendors, and image content. Automatic photo and screenshot names use the date without the time. |
+| Inbox | Add watched folders in **Settings**. Start in **Review only** mode or opt into automatic rules. Watches cover the top level while FilesMate runs. |
+| Search | Choose **Make searchable** to search file contents. Repeat after moving files or changing model packs. |
+| More tools → Split PDF | Preview page ranges, edit output names, and create separate PDFs beside the original. |
+| More tools → Receipts | Explore receipts by vendor, date, and currency. Export a CSV or a ZIP with supporting documents. |
+| More tools → Clean up | Review exact duplicates and similar photos. **Move to Duplicates** is undoable. Items sent to Trash must be restored through the system Trash or Recycle Bin. |
 
 ## Optional local AI
 
-Open **Settings → AI on this device** to install, pause, or remove individual features. FilesMate verifies downloaded packs and runs inference locally. Image names are editable suggestions: the model can miss objects or misidentify them, so check each name before approval.
+Open **Settings → Optional features** to install, pause, or remove individual features. FilesMate verifies downloads and runs AI locally. Check suggested image names before approval because the model can miss objects or misidentify them.
 
 | Pack | Adds |
 | --- | --- |
@@ -91,6 +93,7 @@ Packages are written to `target/release/bundle/`. See the [packaging workflow](.
 
 ## Project guide
 
+- [Landing page](apps/website/) — React, Vite, and GitHub Pages
 - [Desktop app](apps/desktop/) — React, TypeScript, and the Tauri host
 - [Rust core](crates/filesmate-core/) — naming, rules, search, inference, and the SQLite undo journal
 - [File worker](crates/filesmate-worker/) — isolated document and media processing

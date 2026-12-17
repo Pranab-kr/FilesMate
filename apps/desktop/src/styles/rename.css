@@ -26,82 +26,12 @@
 .rename details[open] summary svg:last-child, .proposal-summary[aria-expanded=true] .trace-toggle svg {
   transform: rotate(180deg);
 }
-.practice, .template-editor { margin-top: 17px; border-top: 1px dashed var(--edge); padding-top: 16px; }
+.template-editor { margin-top: 17px; border-top: 1px dashed var(--edge); padding-top: 16px; }
 .rename details p, .rename details form, .template-applied, .practice-notice { margin-top: 12px; }
 .template-applied { flex-wrap: wrap; }
 .practice-notice { color: var(--green); }
 
-.sample-receipt {
-  display: grid;
-  grid-template-columns: 30% 1fr;
-  align-items: center;
-  margin-top: 25px;
-  padding: 27px 28px 22px 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: radial-gradient(circle, var(--dots) .8px, transparent 1px) 0 0 / 13px 13px,
-    var(--soft);
-  position: relative;
-  isolation: isolate;
-}
-.sample-receipt::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  z-index: -1;
-  background: linear-gradient(90deg, transparent 12%, var(--soft) 30%);
-}
-.receipt-drawing { position: relative; width: 131px; margin: auto; }
-.receipt-drawing::before {
-  content: "";
-  position: absolute;
-  inset: 10px -8px -3px 11px;
-  transform: rotate(6deg);
-  border-radius: 4px;
-  background: repeating-linear-gradient(-45deg, #ffffff12 0 1px, transparent 1px 4px), #306651;
-  box-shadow: 1px 5px 6px #17281825;
-}
-.receipt-slip {
-  position: relative;
-  transform: rotate(-6deg);
-  padding: 14px;
-  display: grid;
-  justify-items: center;
-  gap: 5px;
-  font: 11px var(--font-mono);
-  color: var(--text);
-  background: var(--field);
-  border: 1px solid var(--edge);
-  border-radius: 3px;
-  box-shadow: 0 2px 6px #17281821;
-}
-.receipt-slip::after {
-  content: "";
-  position: absolute;
-  right: 10px;
-  top: -9px;
-  width: 11px;
-  height: 31px;
-  border-radius: 12px;
-  border: 2px solid #b9844c;
-  box-shadow: inset 1px 0 #ebc089, 1px 1px 1px #36291e26;
-}
-.receipt-slip svg { color: var(--green); }
-.receipt-slip :is(strong, span), .receipt-ext {
-  border-radius: 2px;
-  transition: background-color 160ms, box-shadow 160ms;
-}
-[data-part=date] .receipt-date, [data-part=vendor] .receipt-vendor,
-[data-part=doc_type] .receipt-type, [data-part=ext] .receipt-ext {
-  background-color: var(--amber-wash);
-  box-shadow: 0 0 0 2px var(--amber-wash), 0 0 0 3px var(--amber-edge);
-}
-.receipt-slip strong { font: 580 20px var(--font-serif); color: var(--ink); }
-.receipt-slip i { border-top: 1px dashed var(--edge); width: 100%; margin: 5px 0; }
-.sample-diff { margin: 10px 0; font-size: 14px; flex-wrap: wrap; }
-.sample-diff code:last-child { color: var(--green); font-weight: 590; }
-.sample-receipt p, .proposal-detail { font-size: 13px; color: var(--muted); }
+.proposal-detail { color:var(--text); font-size:13px; }
 .name-trace { margin-top: 13px; }
 .name-trace .btn-chip { white-space: pre-wrap; height: auto; min-height: 32px; max-width: 100%; }
 .name-trace .btn-chip[aria-pressed=true] { box-shadow: inset 0 -2px var(--success-edge); }
@@ -123,19 +53,6 @@
 .rename .skipped summary { color: var(--amber); margin-top: 10px; text-decoration: underline; }
 .skipped ul { margin: 8px 0; font-size: 13px; max-height: 165px; overflow-y: auto; }
 .proposal { border-top: 1px solid var(--line); }
-.proposal-summary {
-  width: 100%;
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1.5fr) minmax(0, .75fr) auto;
-  align-items: center;
-  text-align: left;
-  font-size: 12px;
-  padding: 16px 8px;
-  color: var(--muted);
-  gap: 13px;
-}
-.proposal-summary bdi { font: 13px var(--font-mono); white-space: pre-wrap; }
-.proposal-summary bdi:last-of-type { color: var(--ink); font-weight: 540; }
 .proposal-summary:is(:hover, [aria-expanded=true]) { background: var(--soft); }
 .trace-toggle { color: var(--green); font-weight: 520; }
 .proposal-detail { padding: 1px 20px 19px; background: var(--soft); }
@@ -193,20 +110,3 @@
 }
 .rule-form input::placeholder { color: var(--muted); }
 .rule-form button:disabled { opacity: .55; }
-.rules-popup .proposal-summary { grid-template-columns: 1fr auto; }
-.rules-popup .proposal-summary > svg { display: none; }
-.rules-popup .proposal-summary bdi { grid-column: 1 / -1; }
-@media (max-width: 810px) {
-  .sample-receipt { grid-template-columns: minmax(0, 1fr); padding: 20px; background: var(--soft); }
-  .receipt-drawing { display: none; }
-  .proposal-summary { grid-template-columns: 1fr auto; gap: 8px; }
-  .proposal-summary > svg { display: none; }
-  .proposal-summary bdi { grid-column: 1 / -1; }
-  .proposal-summary bdi:last-of-type::before { content: "→ "; color: var(--green); }
-}
-@media (max-width: 490px) {
-  .rule-form { grid-template-columns: minmax(0, 1fr); }
-  .preview-tag { letter-spacing: 0; font-size: 10px; }
-  .preview-tag svg { display: none; }
-  .rename .tool-heading h1 { font-size: 26px; }
-}

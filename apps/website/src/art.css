@@ -1,0 +1,151 @@
+/* All stationery scales with its container, from the hero to the file grid. */
+.desk-art {
+  position: absolute;
+  width: min(1260px, 94%);
+  height: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  pointer-events: none;
+  container-type: inline-size;
+  top: 0;
+}
+.floaty { position: absolute; animation: drift 7s var(--drift, 0s) ease-in-out infinite; }
+@keyframes drift { 50% { translate: 0 -6px } }
+.snapshot {
+  width: 14.5%;
+  top: 15%;
+  left: 5%;
+  padding: .77% .77% 2.35%;
+  background: linear-gradient(135deg, #fffefa, #f6f4e9);
+  border-radius: 2px;
+  box-shadow: 0 1px 2px #5545233d, 0 6px 11px -3px #705b3233, 2px 20px 26px -8px #684f312d, inset 0 0 1px white;
+  transform: rotate(-13deg);
+}
+.snapshot img { width: 100%; aspect-ratio: 1.2; object-fit: cover; filter: sepia(.15) saturate(.88); }
+.snapshot i, .memo::before {
+  position: absolute;
+  content: "";
+  background: linear-gradient(87deg,#dfc491ac,#e4d2a5aa), url(./assets/grain.svg);
+  width: 55%;
+  height: 17%;
+  top: -8%;
+  left: 25%;
+  transform: rotate(5deg);
+  opacity: .76;
+  clip-path: polygon(0 0, 100% 0, 98% 15%, 100% 30%, 98% 41%, 100% 52%, 98% 67%, 100% 85%, 98% 100%, 0 100%, 1% 80%, 0% 70%, 2% 62%, 0 40%, 2% 32%, 0 20%, 1% 10%);
+}
+.report { width: 9.2%; top: 60%; left: 12%; transform: rotate(12deg); --drift: -2s; }
+.clip { position: absolute; top: -10%; left: 12%; width: 20%; transform: rotate(-6deg); filter: drop-shadow(1px 2px 1px #49331355); }
+.paper {
+  position: relative;
+  aspect-ratio: .8;
+  width: 100%;
+  container-type: inline-size;
+  background: linear-gradient(135deg, #fff, #fdfaf0);
+  box-shadow: inset 0 0 0 1px #d9d0b580, 0 1px 2px #79684736, 1px 5px 9px -3px #6246202b, 3px 15px 24px -8px #85652836;
+  border-radius: 5% 29% 5% 5% / 4% 23% 4% 4%;
+  display: flow-root;
+}
+.paper::before {
+  content: "";
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 28%;
+  aspect-ratio: 1;
+  border-radius: 0 0 0 19%;
+  background: linear-gradient(45deg, #fff 10%, #e9e3d4 50%, transparent 51%);
+  filter: drop-shadow(-1px 2px 1px #75654436);
+}
+.paper i { display: block; width: 67%; height: 3.7%; border-radius: 5px; background: #dddacf; margin: 6% 15% 0; }
+.paper i:first-child { width: 42%; background: #c6c3bb; height: 5%; margin-top:30%; }
+.paper i:nth-child(4) { width: 48%; }
+.paper i:last-of-type { width: 55%; }
+.paper b {
+  position: absolute;
+  left: -6%;
+  bottom: 11%;
+  font: 650 19cqi/1.6 Geist, sans-serif;
+  color: white;
+  background: linear-gradient(#e9735a,#c34a39);
+  padding-inline: 9%;
+  box-shadow: inset 0 1px 2px #ffffff8a, 0 2px 3px #54221738;
+  border-radius: 4cqi;
+}
+.paper-DOC b { background: linear-gradient(#7c9ec6,#446eac); }
+.paper-XLS b { background: linear-gradient(#69a884,#307557); }
+.paper-WAV b { background: linear-gradient(#ae91c3,#846699); }
+.paper-ZIP b { background: linear-gradient(#e6b362,#b57c32); }
+.filing { width: 15.8%; top: 18%; right: 4%; transform: rotate(12deg); --drift: -4s; }
+.folder {
+  width: 100%;
+  aspect-ratio: 1.34;
+  position: relative;
+  container-type: inline-size;
+  filter: drop-shadow(1px 2px 1px #1d372836) drop-shadow(1px 10px 8px #5a482232);
+}
+.folder-back, .folder-face, .folder i { position: absolute; inset: 0; border-radius: 5cqi; }
+.folder-back {
+  background: linear-gradient(140deg,#528c71, #1d4c3b 68%);
+  box-shadow: inset 0 0 0 1px #24513b;
+  clip-path: polygon(0 0, 37% 0, 45% 12%, 100% 12%, 100% 100%, 0 100%);
+}
+.folder i { inset: 13% 6% 6%; background: #dfa85d; border-radius: 2cqi; transform: rotate(-7deg); }
+.folder i:nth-of-type(2) { inset: 14% 5% 5%; transform: rotate(4deg); background: #f0e1c0; }
+.folder i:nth-of-type(3) { inset: 20% 4% 4%; transform: rotate(-3deg); background: linear-gradient(#fffef5 4%,#f0e8d3 14%); }
+.folder-face {
+  top: 27%;
+  left: -1%;
+  right: -1%;
+  background: linear-gradient(165deg, #72a384, #498364 26%, #326d52 69%, #24543e);
+  box-shadow: inset 0 1px 1px #cce2ac, inset 0 -2px 2px #1c412a80, 0 -1px 2px #344b3538;
+  display: grid;
+  place-items: center;
+}
+.folder-face::before, .snapshot::after, .memo::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: url(./assets/grain.svg);
+  opacity: .36;
+  mix-blend-mode: multiply;
+}
+.folder-face::after { content:""; position:absolute; inset: 2.3cqi; border-radius: 3cqi; border: 1px dashed #fff4bc69; }
+.brass {
+  position: relative;
+  width: 46%;
+  height: 40%;
+  border-radius: 2cqi;
+  background: linear-gradient(125deg, #fbd893, #ae773c 29%, #ffe2a1 61%, #ad6f32);
+  box-shadow: inset 0 1px 1px #ffecb3, 0 1px 1px #513418, 0 2px 4px #153a28;
+  display: grid;
+  place-items: center;
+}
+.brass::before, .brass::after { content: ""; position:absolute; left:5%; width: 2cqi; aspect-ratio:1; background:#986331; box-shadow: 0 1px 0 #ffe2a1; border-radius:50%; }
+.brass::after { left:auto; right:5%; }
+.brass span { width: 73%; height: 70%; background:#fff3cf; box-shadow: inset 0 1px 2px #593511; font: 600 11cqi/1.32 Caveat,cursive; color: #463923; }
+.memo { width: 11.3%; aspect-ratio: 1.06; top: 63%; right: 10%; transform: rotate(-10deg); --drift: -1s; filter:drop-shadow(1px 4px 2px #59401326) drop-shadow(4px 9px 7px #78571921); }
+.memo div {
+  position:absolute; inset:0;
+  background: linear-gradient(168deg,#fff0ad,#fbe695 75%,#fff2bc);
+  padding-top: 19%;
+  font: 550 2.25cqi/.99 Caveat, cursive;
+  color: #423d28;
+  clip-path: polygon(0 0,100% 0,100% 94%,92% 97%,80% 99%,0 100%);
+}
+.memo::before { z-index: 1; transform: rotate(7deg); }
+.memo svg { position: absolute; left: 12%; width: 75%; bottom:12%; stroke:#315d46; stroke-width:2.2; fill:none; stroke-linecap:round; }
+.trail { position:absolute; width:18%; fill:none; stroke:#918262; stroke-width:1.5; stroke-linecap:round; stroke-dasharray:5 6; opacity:.82; }
+.tip { stroke-dasharray:none; }
+.trail-left { left:9%; top:37%; width:16%; }
+.trail-right { right:9%; top:35%; width:16%; }
+.twinkle { position:absolute; color:#b2823a; font: 2.3cqi/1 Georgia,serif; }
+.one { left:22%; top:14%; }
+.two { left:20.9%; top:19%; font-size:1.15cqi; }
+.three { right:24%; top:70%; }
+.four { right:22.8%; top:68%; font-size:1.35cqi; }
+@media (min-width:781px) and (max-width:1000px) {
+  .three { top:62%; right:25%; }
+  .four { top:60%; right:23%; }
+}

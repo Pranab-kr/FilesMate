@@ -1,14 +1,22 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { listen } from "@tauri-apps/api/event"
-import { Tabs } from "@base-ui/react/tabs"
-import { Toggle as ThemeButton } from "@base-ui/react/toggle"
-import { ToggleGroup } from "@base-ui/react/toggle-group"
 import { Tooltip } from "@base-ui/react/tooltip"
 import {
-  BookOpen, ChartNoAxesCombined, Brush, FilePenLine, FolderOpen, FolderSearch,
-  LockKeyhole, Moon, ShieldCheck, Scissors, Sun, Inbox, Settings2, X,
+  Brush,
+  ChevronDown,
+  FolderOpen,
+  History,
+  Inbox,
+  LockKeyhole,
+  Moon,
+  ReceiptText,
+  Scissors,
+  Search as SearchIcon,
+  Settings2,
+  Sun,
+  Wrench,
 } from "lucide-react"
-import { Button, Hint, Toggle } from "./components/ui/controls"
+import { Button, ErrorMessage, Toggle } from "./components/ui/controls"
 import { Settings } from "./features/settings/Settings"
 import { Search } from "./features/search/Search"
 import { Queue } from "./features/queue/Review"
@@ -16,84 +24,44 @@ import { useDesktopEvent } from "./lib/events"
 import { watcherStatus, takeShellRequests, type ShellRequest } from "./lib/ipc"
 import type { WatchStatus, UndoReport } from "./lib/types"
 import { useAppearance } from "./lib/motion"
-import { useEngine, type Engine } from "./features/health/useEngine"
-import { Health } from "./features/health/Health"
-import { SafetyInspector } from "./features/safety/SafetyInspector"
+import { useEngine } from "./features/health/useEngine"
 import { Ledger } from "./features/history/Ledger"
 import { SmartRename } from "./features/rename/SmartRename"
-import { ImagesBadge } from "./components/ui/images-badge"
+import markSvg from "./mark.svg?raw"
 
 import { PdfSplit } from "./features/pdf-split/PdfSplit"
 const Insights = lazy(() => import("./features/insights/Insights"))
 const Cleanup = lazy(() => import("./features/cleanup/Cleanup"))
 
-const views = [
-  { id: "overview", label: "Overview", Icon: FolderOpen },
-  { id: "safety", label: "Safety Inspector", Icon: ShieldCheck },
-  { id: "ledger", label: "Undo Ledger", Icon: BookOpen },
-  { id: "rename", label: "Smart Rename", Icon: FilePenLine },
-  { id: "queue", label: "Queue", Icon: Inbox },
-  { id: "search", label: "File Search", Icon: FolderSearch },
-  { id: "settings", label: "Settings", Icon: Settings2 },
-  { id: "pdf", label: "Split PDF", Icon: Scissors },
-  { id: "insights", label: "Insights", Icon: ChartNoAxesCombined },
-  { id: "cleanup", label: "Clean Up", Icon: Brush },
+const mainViews = [
+  { id: "rename", label: "Files", Icon: FolderOpen },
+  { id: "queue", label: "Inbox", Icon: Inbox },
+  { id: "search", label: "Search", Icon: SearchIcon },
+  { id: "ledger", label: "History", Icon: History },
 ] as const
-
-function EngineStatus({ engine }: { engine: Engine }) {
-  const { preview, info, error } = engine
-  const label = preview ? "Browser preview"
-    : error ? "Engine unavailable"
-    : !info ? "Connecting"
-    : !info.journalReady ? "Check journal" : "Engine connected"
-  const tone = preview || error || (info && !info.journalReady) ? "caution" : info ? "positive" : ""
-  return (
-    <Hint side="bottom" text={preview
-      ? "Simulated engine and path checks. No access to files or SQLite."
-      : error || "FilesMate checks the local engine every 30 seconds."}>
-      <span tabIndex={0} className={`engine-status ${tone}`} role="status">
-        <span className="status-dot" />{label}
-      </span>
-    </Hint>
-  )
-}
-
-function Preferences() {
-  const { dark, setDark, reduced, setReduced } = useAppearance()
-  return (
-    <div className="preferences flex items-center">
-      <Toggle label="Reduce motion" checked={reduced} onChange={setReduced} />
-      <ToggleGroup className="theme-switch" aria-label="Theme" value={[dark ? "Dark" : "Light"]}
-        onValueChange={([name]) => { if (name) setDark(name === "Dark") }}>
-        {[{ name: "Light", Icon: Sun }, { name: "Dark", Icon: Moon }].map(({ name, Icon }) => (
-          <Hint key={name} text={name + " theme"} side="bottom">
-            <ThemeButton value={name} aria-label={name + " theme"}>
-              <Icon size={17} />
-            </ThemeButton>
-          </Hint>
-        ))}
-      </ToggleGroup>
-    </div>
-  )
-}
+const tools = [
+  { id: "cleanup", label: "Clean up", Icon: Brush },
+  { id: "pdf", label: "Split PDF", Icon: Scissors },
+  { id: "insights", label: "Receipts", Icon: ReceiptText },
+] as const
+const preferences = { id: "settings", label: "Settings", Icon: Settings2 } as const
+const views = [...mainViews, ...tools, preferences] as const
+type View = (typeof views)[number]["id"]
 
 export default function App() {
-  const [view, setView] = useState<typeof views[number]["id"]>("overview")
-  const tabs = useRef<HTMLDivElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<View>("rename")
+  const [more, setMore] = useState(false)
+  const { dark, setDark, reduced, setReduced } = useAppearance()
+  const panel = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     if (panel.current) panel.current.scrollTop = 0
-    tabs.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView?.({ block: "nearest", inline: "nearest" })
   }, [view])
   const engine = useEngine()
   useEffect(() => {
-    document.documentElement.dataset.platform = engine.preview ? "preview" : engine.info?.platform ?? ""
+    document.documentElement.dataset.platform = engine.preview ? "preview" : (engine.info?.platform ?? "")
   }, [engine.info?.platform, engine.preview])
-  const overview = view === "overview"
-  const index = views.findIndex(item => item.id === view)
   const [status, setStatus] = useState<WatchStatus>()
   const [report, setReport] = useState<UndoReport>()
-  const [practice, setPractice] = useState(false)
   const [shell, setShell] = useState<ShellRequest>()
   useEffect(() => {
     if (engine.preview) return
@@ -103,113 +71,187 @@ export default function App() {
     // once per file; combine the burst before opening a single preview.
     const drain = () => {
       clearTimeout(timer)
-      timer = setTimeout(() => void takeShellRequests().then(requests => {
-        if (!live) return
-        const last = requests.at(-1)
-        if (!last) return
-        const paths = [...new Set(requests.filter(r => r.action === last.action).flatMap(r => r.paths))]
-        setShell({ action: last.action, paths })
-        setView("rename")
-      }).catch(() => undefined), 180)
+      timer = setTimeout(
+        () =>
+          void takeShellRequests()
+            .then((requests) => {
+              if (!live) return
+              const last = requests.at(-1)
+              if (!last) return
+              const paths = [
+                ...new Set(requests.filter((r) => r.action === last.action).flatMap((r) => r.paths)),
+              ]
+              setShell({ action: last.action, paths })
+              setView("rename")
+            })
+            .catch(() => undefined),
+        180,
+      )
     }
-    const subscription = listen("shell:pending", drain, { target: "main" }).then(stop => {
-      if (live) drain()
-      return stop
-    }).catch(() => undefined)
-    return () => { live = false; clearTimeout(timer); void subscription.then(stop => stop?.()) }
+    const subscription = listen("shell:pending", drain, { target: "main" })
+      .then((stop) => {
+        if (live) drain()
+        return stop
+      })
+      .catch(() => undefined)
+    return () => {
+      live = false
+      clearTimeout(timer)
+      void subscription.then((stop) => stop?.())
+    }
   }, [engine.preview])
   const [visited, setVisited] = useState(new Set<string>())
-  const [welcome, setWelcome] = useState(() => {
-    try { return !localStorage.getItem("filesmate.started") } catch { return true }
-  })
   useDesktopEvent<WatchStatus>("watcher:status", setStatus)
-  useDesktopEvent<UndoReport>("desktop:undo", result => { setReport(result); setView("ledger") })
+  useDesktopEvent<UndoReport>("desktop:undo", (result) => {
+    setReport(result)
+    setView("ledger")
+  })
   useDesktopEvent<"queue" | "ledger">("desktop:navigate", setView)
   useEffect(() => {
-    if (!engine.preview) void watcherStatus().then(result => setStatus(result.status)).catch(() => undefined)
+    if (!engine.preview)
+      void watcherStatus()
+        .then((result) => setStatus(result.status))
+        .catch(() => undefined)
   }, [engine.preview])
   useEffect(() => {
     if (view !== "ledger") setReport(undefined)
-    if (view !== "rename") setPractice(false)
-    if (view === "settings" || view === "search") setVisited(previous => new Set(previous).add(view))
+    if (view === "settings" || view === "search") setVisited((previous) => new Set(previous).add(view))
   }, [view])
 
-  function focusTab(position: number) {
-    const items = tabs.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
-    items?.[(position + items.length) % items.length]?.focus()
+  const settings = () => setView("settings")
+  const history = () => setView("ledger")
+  function link({ id, label, Icon }: (typeof views)[number]) {
+    const count = id === "queue" ? status?.queueCount : 0
+    return (
+      <button
+        key={id}
+        className="rail-link"
+        aria-current={view === id ? "page" : undefined}
+        onClick={() => setView(id)}
+      >
+        <Icon size={18} />
+        {label}
+        {!!count && <span className="count">{count > 99 ? "99+" : count}</span>}
+      </button>
+    )
   }
 
   return (
     <Tooltip.Provider delay={400}>
-      <Tabs.Root value={view} onValueChange={setView} className="shell">
-        <header className="topbar">
-          <button type="button" className="brand" aria-label="FilesMate overview" onClick={() => focusTab(0)}>
-            <ImagesBadge />FilesMate
+      <div className="shell">
+        <aside className="rail">
+          <button className="brand" onClick={() => setView("rename")}>
+            <span className="brand-folder" aria-hidden="true" dangerouslySetInnerHTML={{ __html: markSvg }} />
+            FilesMate
           </button>
-          <EngineStatus engine={engine} />
-          <Preferences />
-        </header>
-        <main>
-          <div className="index-row">
-            <Tabs.List ref={tabs} className="index-tabs" aria-label="Workspace" activateOnFocus
-              onKeyDown={event => {
-                // Preserve vertical shortcuts alongside the horizontal tab keys.
-                if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
-                event.preventDefault()
-                focusTab(index + (event.key === "ArrowDown" ? 1 : -1))
-              }}>
-              {views.map(({ id, label, Icon }) => (
-                <Tabs.Tab key={id} className="index-tab" value={id} aria-label={label}
-                  aria-description={id === "queue" && status?.queueCount ? `${status.queueCount} to review` : undefined}
-                  title={id === "queue" && status?.queueCount ? `Queue · ${status.queueCount} to review` : label}>
-                  <Icon size={17} /><span className="tab-name">{label}</span>
-                  {id === "queue" && <span className="count" aria-hidden="true">
-                    {status?.queueCount ? status.queueCount > 99 ? "99+" : status.queueCount : null}
-                  </span>}
-                </Tabs.Tab>
-              ))}
-            </Tabs.List>
-          </div>
-          <Tabs.Panel ref={panel} className="folio" value={view} tabIndex={-1}>
-            {overview && <Health engine={engine} onRename={() => focusTab(3)} />}
-            {overview && !engine.preview && welcome && <section className="welcome flow">
-              <div className="grow"><strong>Start with a sample folder</strong>
-                <p>Files stay on this device. Watching and model downloads are optional.</p></div>
-              <Button size="small" onClick={() => { setPractice(true); focusTab(3) }}>Try practice files</Button>
-              <Button size="small" onClick={() => focusTab(6)}>Set up folders &amp; models</Button>
-              <Button variant="quiet" size="icon" aria-label="Dismiss introduction" onClick={() => {
-                setWelcome(false)
-                try { localStorage.setItem("filesmate.started", "true") } catch { /* Session only. */ }
-              }}><X size={15} /></Button>
-            </section>}
-            <div className={overview ? "tools" : "full-sheet"}>
-              {(overview || view === "safety") &&
-                <SafetyInspector expanded={!overview} onOpen={() => focusTab(1)} />}
-              {(overview || view === "ledger") &&
-                <Ledger key={view} expanded={!overview} onOpen={() => focusTab(2)} trayReport={report} />}
-              <SmartRename active={view === "rename"} preview={engine.preview} practice={practice} shell={shell} onSettings={() => focusTab(6)} />
-              {engine.preview && index > 3 && <section className="tool expanded">
-                <h1>{views[index]?.label}</h1><p className="description">Open FilesMate on desktop to use local files and settings.</p>
-              </section>}
-              {!engine.preview && view === "queue" && <Queue onSettings={() => focusTab(6)} />}
-              {!engine.preview && (view === "search" || visited.has("search")) && <div hidden={view !== "search"}><Search /></div>}
-              {!engine.preview && (view === "settings" || visited.has("settings")) && <div hidden={view !== "settings"}><Settings /></div>}
-              {!engine.preview && view === "pdf" && <section className="tool expanded"><PdfSplit onLedger={() => focusTab(2)} /></section>}
-              {!engine.preview && <Suspense fallback={<p role="status">Opening workspace…</p>}>
-                {view === "insights" && <Insights onSearch={() => focusTab(5)} />}
-                {view === "cleanup" && <Cleanup onLedger={() => focusTab(2)} />}
-              </Suspense>}
+          <nav
+            aria-label="Workspace"
+            onKeyDown={(event) => {
+              if (!["ArrowUp", "ArrowDown"].includes(event.key)) return
+              const buttons = Array.from(event.currentTarget.querySelectorAll("button")).filter(
+                (button) => !button.closest("[hidden]"),
+              )
+              const index = buttons.indexOf(event.target as HTMLButtonElement)
+              event.preventDefault()
+              buttons[
+                (index + (event.key === "ArrowDown" ? 1 : -1) + buttons.length) % buttons.length
+              ]?.focus()
+            }}
+          >
+            {mainViews.map(link)}
+            <button
+              className="rail-link more"
+              aria-expanded={more}
+              aria-controls="extras"
+              onClick={() => setMore(!more)}
+            >
+              <Wrench size={17} />
+              More tools
+              <ChevronDown size={15} />
+            </button>
+            <div id="extras" hidden={!more}>
+              {tools.map(link)}
             </div>
-          </Tabs.Panel>
+          </nav>
+          <div className="rail-bottom">
+            {(status?.error || status?.paused) && (
+              <button className="rail-link caution" onClick={settings}>
+                {status.error ? "Check folders" : "Watching paused"}
+              </button>
+            )}
+            <div className="rail-preferences">
+              {link(preferences)}
+              <Button
+                variant="quiet"
+                size="icon"
+                aria-label={dark ? "Light theme" : "Dark theme"}
+                onClick={() => setDark(!dark)}
+              >
+                {dark ? <Sun size={17} /> : <Moon size={17} />}
+              </Button>
+            </div>
+            <span className="local-note">
+              <LockKeyhole size={13} /> Files stay on this device
+            </span>
+          </div>
+        </aside>
+        <main ref={panel} className="full-sheet">
+          {engine.error && (
+            <ErrorMessage error={engine.error}>
+              <Button onClick={engine.refresh}>Try again</Button>
+            </ErrorMessage>
+          )}
+          {engine.info && !engine.info.journalReady && (
+            <ErrorMessage error="History is unavailable. Wait until you can undo changes before organizing.">
+              <Button onClick={engine.refresh}>Try again</Button>
+            </ErrorMessage>
+          )}
+          <SmartRename
+            active={view === "rename"}
+            preview={engine.preview}
+            shell={shell}
+            onHistory={history}
+            unavailable={!!engine.error || !engine.info?.journalReady}
+          />
+          {view === "ledger" && <Ledger trayReport={report} />}
+          {view === "settings" || visited.has("settings") ? (
+            <div hidden={view !== "settings"}>
+              <section className="tool expanded desk-panel preferences">
+                <div className="tool-heading">
+                  <h1>Settings</h1>
+                </div>
+                <div className="flow">
+                  <Toggle label="Reduce motion" checked={reduced} onChange={setReduced} />
+                </div>
+              </section>
+              {!engine.preview && <Settings />}
+            </div>
+          ) : null}
+          {engine.preview && !["rename", "ledger", "settings"].includes(view) && (
+            <section className="tool expanded">
+              <h1>{views.find((v) => v.id === view)?.label}</h1>
+              <p>Open the desktop app to work with local files.</p>
+            </section>
+          )}
+          {!engine.preview && view === "queue" && <Queue onSettings={settings} onHistory={history} />}
+          {!engine.preview && (view === "search" || visited.has("search")) && (
+            <div hidden={view !== "search"}>
+              <Search />
+            </div>
+          )}
+          {!engine.preview && view === "pdf" && (
+            <section className="tool expanded">
+              <PdfSplit onLedger={history} />
+            </section>
+          )}
+          {!engine.preview && (
+            <Suspense fallback={<p role="status">Opening…</p>}>
+              {view === "insights" && <Insights onSearch={() => setView("search")} />}
+              {view === "cleanup" && <Cleanup onLedger={history} />}
+            </Suspense>
+          )}
         </main>
-        <footer className="colophon">
-          <span><LockKeyhole size={14} /> Local only <i /> Files stay on this device</span>
-          {status && <button type="button" onClick={() => focusTab(6)} className={status.error ? "caution" : ""}>
-            {status.error ? "Check watcher" : status.paused ? "Watcher paused" : `${status.active.length} folders watched`}
-          </button>}
-          <span className="folio-number">Folio {String(index + 1).padStart(2, "0")} / {views.length} <i /></span>
-        </footer>
-      </Tabs.Root>
+      </div>
     </Tooltip.Provider>
   )
 }

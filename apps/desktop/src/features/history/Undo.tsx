@@ -23,10 +23,10 @@ export function Operations({ batchId, undo, busy }: {
     {error && <ErrorMessage error={error} />}
     {items?.some(op => op.opKind === "create_output" && eligible(op)) &&
       <p>Undo removes unchanged PDF parts. The original and edited parts stay in place.</p>}
-    {items?.some(eligible) && <Button className="my-3" variant="solid" disabled={busy} onClick={() => undo()}>Undo batch</Button>}
+    {items?.some(eligible) && <Button className="my-3" variant="solid" disabled={busy} onClick={() => undo()}>Undo group</Button>}
     {items?.map(op => <div className="record-line" key={op.opId}>
       <div><bdi>{op.sourcePath}</bdi> → <bdi>{op.destPath}</bdi>
-        <p>{readable(op.status)} {op.restoredPath && " · " + op.restoredPath}</p></div>
+        <p>{op.status === "committed" ? "Changed" : readable(op.status)} {op.restoredPath && " · " + op.restoredPath}</p></div>
       {eligible(op) && <Button size="small" disabled={busy} onClick={() => undo(op.opId)}>Undo file</Button>}
     </div>)}
   </div>
@@ -47,13 +47,13 @@ export function UndoFeedback({ report, retry, close, busy, modified, split }: {
           <Dialog.Description>{split ? "These PDF parts were left in place. The original is unchanged." :
             "These items were left in place. Choose how to restore each file."}</Dialog.Description>
           {report.conflicts.map(item => <div key={item.opId} className="record-line">
-            <div><strong>{readable(item.conflict.kind)}</strong><p>{item.destPath}{!split && ` → ${item.sourcePath}`}</p>
+            <div><strong>{item.conflict.kind === "sourceOccupied" ? "The original name is taken" : "Check this file"}</strong><p>{item.destPath}{!split && ` → ${item.sourcePath}`}</p>
               {item.conflict.kind === "requiresManualReview" && <p>{item.conflict.reason}</p>}
               {item.conflict.kind === "destinationModified" && <p>{split ? "FilesMate kept this edited PDF." :
                 "The contents changed. Restoring moves the current version back."}</p>}
             </div>
             {item.conflict.kind === "sourceOccupied" && <Button disabled={busy} onClick={() => retry(item)}>
-              {modified.has(item.opId) ? "Restore modified file with suffix" : "Restore with suffix"}</Button>}
+              {modified.has(item.opId) ? "Restore modified file with a new name" : "Restore with a new name"}</Button>}
             {!split && item.conflict.kind === "destinationModified" && <Button disabled={busy} onClick={() => retry(item)}>Restore modified file</Button>}
           </div>)}
           <Dialog.Close className="button btn-paper p-2 mt-4">Leave in place</Dialog.Close>

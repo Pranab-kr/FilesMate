@@ -5,17 +5,19 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use uuid::Uuid;
 
+use crate::classify::deterministic::yearly_target_folder_template;
 use crate::classify::{
-    ClassificationInput, HabitRecord, classify_local, classify_with_single_rule,
-    draft_to_preview_rule, validate_rename_template,
+    ClassificationInput, DeterministicClassification, HabitRecord, classify_local,
+    classify_with_single_rule, draft_to_preview_rule, validate_rename_template,
 };
+use crate::config::AppSettings;
 use crate::domain::{
     AppError, Proposal, RoutingDecision, Rule, RuleDraft, SafetyBlockReason, SafetyWarning,
     ScanFolderResponse, ScanStats, SkippedFile, WatchMode,
 };
 use crate::extract::WorkerPool;
 use crate::extract::protocol::ExtractionResult;
-use crate::naming::{CollisionTracker, NameBuilder, NamingStyle};
+use crate::naming::{CollisionTracker, DelimiterStyle, NameBuilder, NamingStyle};
 use crate::safety::policy::{FileSafety, has_parent_dir_component, is_absolute_cross_os};
 use crate::safety::reparse::{ChildProbe, PinnedDir};
 
@@ -66,6 +68,48 @@ pub(crate) async fn extract_with_ocr(
     Ok(ex)
 }
 
+/// Watches and older callers retain the combined workflow. Manual previews
+/// choose which parts of the destination may change before collision checks.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PreviewMode {
+    Organize,
+    Rename,
+    #[default]
+    Both,
+}
+
+impl PreviewMode {
+    fn builder(self, mut style: NamingStyle) -> NameBuilder {
+        if self == Self::Organize {
+            style.delimiter = DelimiterStyle::KeepTemplate;
+        }
+        NameBuilder::new(style)
+    }
+
+    fn template(self) -> Option<&'static str> {
+        (self == Self::Organize).then_some("{original}.{ext}")
+    }
+
+    fn organize_by_year(self, safety: &FileSafety) -> Result<bool, AppError> {
+        Ok(self != Self::Rename
+            && AppSettings::load_or_default(safety.app_paths())?.organize_by_year)
+    }
+
+    fn folder_template(
+        self,
+        classified: &DeterministicClassification,
+        by_year: bool,
+    ) -> Option<&'static str> {
+        if self == Self::Rename {
+            return Some("");
+        }
+        // Only override built-in destinations, never a saved rule or learned folder.
+        (by_year && classified.rule_id.is_none() && classified.habit_id.is_none())
+            .then(|| yearly_target_folder_template(classified.category))
+    }
+}
+
 /// Options for dry-run proposals. Source files are never written.
 #[derive(Debug, Clone)]
 pub struct ScanFolderOptions {
@@ -75,6 +119,7 @@ pub struct ScanFolderOptions {
     pub rule_ids: Option<Vec<String>>,
     pub watch_mode: WatchMode,
     pub naming_style: NamingStyle,
+    pub preview_mode: PreviewMode,
 }
 
 impl ScanFolderOptions {
@@ -86,6 +131,7 @@ impl ScanFolderOptions {
             rule_ids: None,
             watch_mode: WatchMode::QueueOnly,
             naming_style: NamingStyle::default(),
+            preview_mode: PreviewMode::Both,
         }
     }
 }
@@ -163,7 +209,9 @@ where
         &mut skipped,
     )?;
 
-    let name_builder = NameBuilder::new(options.naming_style);
+    let mode = options.preview_mode;
+    let by_year = mode.organize_by_year(safety)?;
+    let name_builder = mode.builder(options.naming_style);
     let mut collisions = CollisionTracker::new();
     let mut proposals: Vec<Proposal> = Vec::with_capacity(eligible.len());
 
@@ -217,13 +265,18 @@ where
         );
 
         let elapsed_ms = item_started.elapsed().as_millis().min(u128::from(u32::MAX)) as u32;
+        let destination_root = if mode == PreviewMode::Rename {
+            item.path.parent().unwrap_or(folder)
+        } else {
+            folder.as_path()
+        };
         let mut proposal = match name_builder.build_proposal(
             &item.path,
-            folder,
+            destination_root,
             Some(item.mtime_ns),
             &classified,
-            None,
-            None,
+            mode.folder_template(&classified, by_year),
+            mode.template(),
             item.safety_warnings.clone(),
             effective_routing,
             idx,
@@ -256,6 +309,7 @@ where
 
         proposal.decision_trace.preview_blake3 = preview_hash(&extraction);
         proposal.decision_trace.preview_stamp = Some(item.preview_stamp.clone());
+        proposal.decision_trace.preserve_filename = mode == PreviewMode::Organize;
         proposals.push(proposal);
     }
 
@@ -286,7 +340,8 @@ pub async fn propose_settled(
     path: &Path,
     mode: WatchMode,
 ) -> Result<Proposal, AppError> {
-    let mut proposals = preview_selection(core, worker, &[path.to_owned()], mode).await?;
+    let mut proposals =
+        preview_selection(core, worker, &[path.to_owned()], mode, PreviewMode::Both).await?;
     Ok(proposals.remove(0))
 }
 
@@ -297,6 +352,7 @@ pub async fn preview_shell_selection(
     worker: &WorkerPool,
     paths: Vec<PathBuf>,
     template: Option<&str>,
+    preview_mode: PreviewMode,
 ) -> Result<Vec<Proposal>, AppError> {
     let mut files = vec![];
     for path in paths {
@@ -316,7 +372,7 @@ pub async fn preview_shell_selection(
     if let Some(template) = template {
         core.preview_rename(worker, &files, template).await
     } else {
-        preview_selection(core, worker, &files, WatchMode::QueueOnly).await
+        preview_selection(core, worker, &files, WatchMode::QueueOnly, preview_mode).await
     }
 }
 
@@ -325,13 +381,22 @@ async fn preview_selection(
     worker: &WorkerPool,
     paths: &[PathBuf],
     mode: WatchMode,
+    preview_mode: PreviewMode,
 ) -> Result<Vec<Proposal>, AppError> {
     let rules = core.rules().list_rules()?;
     let habits = core.habits().list_habits()?;
-    propose_files(core.safety(), &rules, &habits, paths, None, mode, |p| {
-        let p = p.to_owned();
-        async move { extract_local(worker, core.paths(), &p).await }
-    })
+    propose_files(
+        core.safety(),
+        &rules,
+        &habits,
+        paths,
+        (preview_mode, None),
+        mode,
+        |p| {
+            let p = p.to_owned();
+            async move { extract_local(worker, core.paths(), &p).await }
+        },
+    )
     .await
 }
 
@@ -372,7 +437,7 @@ where
         rules,
         habits,
         paths,
-        Some(template.trim()),
+        (PreviewMode::Rename, Some(template.trim())),
         WatchMode::QueueOnly,
         &mut extract_fn,
     )
@@ -384,7 +449,7 @@ async fn propose_files<F, Fut>(
     rules: &[Rule],
     habits: &[HabitRecord],
     paths: &[PathBuf],
-    template: Option<&str>,
+    (preview_mode, template): (PreviewMode, Option<&str>),
     mode: WatchMode,
     mut extract_fn: F,
 ) -> Result<Vec<Proposal>, AppError>
@@ -399,7 +464,8 @@ where
         )));
     }
 
-    let name_builder = NameBuilder::default();
+    let by_year = preview_mode.organize_by_year(safety)?;
+    let name_builder = preview_mode.builder(NamingStyle::default());
     let mut collisions = CollisionTracker::new();
     let mut sources = HashSet::new();
     let mut previews = Vec::with_capacity(paths.len());
@@ -536,8 +602,8 @@ where
             parent_dir,
             Some(mtime_ns),
             &classified,
-            template.map(|_| ""),
-            template,
+            preview_mode.folder_template(&classified, by_year),
+            template.or_else(|| preview_mode.template()),
             path_check.warnings.clone(),
             effective_routing,
             idx,
@@ -558,6 +624,7 @@ where
 
         proposal.decision_trace.preview_blake3 = preview_hash(&extraction);
         proposal.decision_trace.preview_stamp = Some(stamp);
+        proposal.decision_trace.preserve_filename = preview_mode == PreviewMode::Organize;
         previews.push(proposal);
     }
 

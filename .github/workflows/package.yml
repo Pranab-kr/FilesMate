@@ -6,6 +6,10 @@ on:
         description: Build and verify only Linux x86-64 packages
         type: boolean
         default: false
+      release_x64:
+        description: Build Windows x64 installers and Linux x86-64 packages without Flatpak
+        type: boolean
+        default: false
       source_ref:
         description: Source tag or commit (defaults to the workflow ref)
         required: false
@@ -17,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.appimage_only && '["ubuntu-24.04"]' || '["windows-latest","ubuntu-24.04","ubuntu-24.04-arm"]') }}
+        os: ${{ fromJSON(inputs.appimage_only && '["ubuntu-24.04"]' || inputs.release_x64 && '["windows-latest","ubuntu-24.04"]' || '["windows-latest","ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     env:
       CARGO_INCREMENTAL: '0'
@@ -88,7 +92,7 @@ jobs:
           kill -0 "$pid"
           CHECK
       - name: Flatpak build and worker check
-        if: runner.os == 'Linux' && !inputs.appimage_only
+        if: runner.os == 'Linux' && !inputs.appimage_only && !inputs.release_x64
         run: |
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak-builder --user --install-deps-from=flathub --force-clean --repo=repo build-dir packaging/linux/app.filesmate.Desktop.yml

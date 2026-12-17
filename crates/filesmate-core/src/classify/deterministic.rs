@@ -253,6 +253,11 @@ fn promote_category_candidate(
 
 /// Default relative destination subfolder template per `FileCategory`.
 pub fn default_target_folder_template(category: FileCategory) -> &'static str {
+    yearly_target_folder_template(category).trim_end_matches("/{year}")
+}
+
+/// Only date-based categories have a year subfolder in the optional layout.
+pub(crate) fn yearly_target_folder_template(category: FileCategory) -> &'static str {
     match category {
         FileCategory::Invoice => "Finance/Invoices/{year}",
         FileCategory::Receipt => "Finance/Receipts/{year}",
@@ -292,7 +297,7 @@ pub fn default_rename_template(category: FileCategory) -> &'static str {
         FileCategory::Resume => "{date}_{subject}_{doc_type}.{ext}",
         FileCategory::StudyMaterial => "{date}_{subject}_{doc_type}.{ext}",
         FileCategory::Screenshot | FileCategory::Photo | FileCategory::Graphic => {
-            "{date}_{time}_{doc_type}_{camera}_{subject}.{ext}"
+            "{date}_{doc_type}_{subject}.{ext}"
         }
         FileCategory::Spreadsheet => "{date}_{subject}.{ext}",
         FileCategory::Presentation => "{date}_{subject}.{ext}",

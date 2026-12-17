@@ -5,7 +5,6 @@ import type { AppPingResponse } from "../../lib/types"
 
 interface EngineState {
   info?: AppPingResponse
-  latency?: number
   error?: string
   busy: boolean
 }
@@ -19,10 +18,9 @@ export function useEngine() {
     let active = true
     let timer: number
     async function ping() {
-      const start = performance.now()
       try {
         const info = await appPing()
-        if (active) setState({ info, busy: false, latency: performance.now() - start })
+        if (active) setState({ info, busy: false })
       } catch (error) {
         if (active) setState({ error: errorMessage(error), busy: false })
       }
@@ -43,5 +41,3 @@ export function useEngine() {
 
   return { ...state, preview, refresh }
 }
-
-export type Engine = ReturnType<typeof useEngine>

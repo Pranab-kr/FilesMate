@@ -7,7 +7,7 @@
          xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
          xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
          IgnorableNamespaces="uap uap10 desktop4 desktop5 com rescap">
-  <Identity Name="FilesMate.Explorer" Publisher="CN=FilesMate" Version="0.1.0.0" ProcessorArchitecture="x64" />
+  <Identity Name="FilesMate.Explorer" Publisher="CN=FilesMate" Version="0.2.0.0" ProcessorArchitecture="x64" />
   <Properties>
     <DisplayName>FilesMate Explorer integration</DisplayName>
     <PublisherDisplayName>FilesMate</PublisherDisplayName>

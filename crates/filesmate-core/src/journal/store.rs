@@ -656,6 +656,19 @@ impl MoveJournal {
                 }
             };
 
+            if req.decision_trace.preserve_filename
+                && sanitized_dest_path.file_name() != req.source_path.file_name()
+            {
+                prevalidated.push(PrevalidatedRequest::Rejected {
+                    req,
+                    routing_decision: RoutingDecision::HoldForReview,
+                    safety_block: None,
+                    error_code: "VALIDATION_ERROR",
+                    error_message: "This file cannot be moved without changing its name.".into(),
+                });
+                continue;
+            }
+
             // 4. B5 + B2/B6: Validate destination strictly via `check_destination_with_anchor`
             // BEFORE any mkdir, holding the verified directory anchor open and binding its identity!
             let (dst_safety, dest_anchor) = self.safety.check_destination_with_anchor(
@@ -1176,7 +1189,11 @@ impl MoveJournal {
                 Some(expected_dst_parent_id),
                 &source_identity,
                 &source_blake3,
-                CollisionStrategy::DeterministicNumericSuffix,
+                if item.req.decision_trace.preserve_filename {
+                    CollisionStrategy::NoSuffixFailClosed
+                } else {
+                    CollisionStrategy::DeterministicNumericSuffix
+                },
                 &self.move_config,
                 &mut hooks,
             ) {
@@ -1265,7 +1282,10 @@ impl MoveJournal {
                     manual_review.push(rec);
                 }
                 Ok(MoveOutcome::CollisionSkipped { occupied_path }) => {
-                    let msg = format!("collision unresolved at {}", occupied_path.display());
+                    let msg = format!(
+                        "A file already exists at {}. The original stayed in place.",
+                        occupied_path.display()
+                    );
                     conn.execute(
                         "UPDATE journal_ops SET status = 'failed', error_code = 'COLLISION_UNRESOLVED', error_message = ?1 WHERE op_id = ?2",
                         params![msg, op_id.to_string()],

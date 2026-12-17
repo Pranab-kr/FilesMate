@@ -3,6 +3,7 @@
 @import "./workspace.css";
 @import "./rename.css";
 @import "./desktop.css";
+@import "./organize.css";
 
 @font-face {
   font-family: Geist;

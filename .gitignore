@@ -12,6 +12,8 @@ node_modules/
 **/node_modules/
 apps/desktop/dist/
 apps/desktop/.vite/
+apps/website/dist/
+apps/website/.vite/
 *.tsbuildinfo
 
 # Tauri generated files & staged sidecar binaries

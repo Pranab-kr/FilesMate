@@ -87,6 +87,6 @@ export function PdfSplit({ onLedger }: { onLedger: () => void }) {
     {error && <ErrorMessage error={error} />}
     {!!created.length && <div role="status"><p>Created {created.length} PDFs</p>
       {created.map(path => <p key={path}><code>{path}</code></p>)}
-      <Button onClick={onLedger}>Open Undo Ledger</Button></div>}
+      <Button onClick={onLedger}>Open History</Button></div>}
   </fieldset>
 }
